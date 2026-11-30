@@ -163,62 +163,41 @@ inverse problems with `--gamma` / `--delta`.
 ## Step 2 — Gradient and Hessian verification (Fig. 2)
 
 Taylor remainder test of the adjoint gradient G and the Hessian action H of
-the cost functional J, at a base point m along a random unit direction h:
+the MAP functional in m = ln C,
+
+    J(m) = Phi(m) + 1/2 (m - m0)^T H_prior (m - m0),
+
+at a base point m along a random unit direction h:
 
     R_grad(eps) = | J(m + eps h) - J(m) - eps <G, h> |                    = O(eps^2)
     R_hess(eps) = | J(m + eps h) - J(m) - eps <G, h> - eps^2/2 <h, H h> | = O(eps^3)
 
-Setup (as in the paper): ellipsoid mesh, synthetic data from the linear ground
-truth of Case 1, homogeneous base point C = 3 kPa, eps from 5e-3 to 5e-1. Every
-evaluation solves the forward problem from zero displacement with the same
-load steps (p_endo = -2 kPa in 2 steps), a Newton tolerance of 1e-12 and a
-direct solver (MUMPS), so that the remainders are reproducible down to
-round-off.
-
-### Command
+The gradient and the Hessian are computed as in the MAP and UQ runs (adjoint
+gradient, `HessianOperator` from `hessian_ucq.py` plus the prior). Setup:
+ellipsoid mesh, synthetic data from the linear ground truth of Case 1 at 64
+measurement points (sigma = 1e-3), Case 1 prior, homogeneous base point
+C = 3 kPa, eps from 5e-3 to 5e-1. Every evaluation solves the forward problem
+from zero displacement with the same load steps (p_endo = 2 kPa in 2 steps),
+a Newton tolerance of 1e-12 and a direct solver (MUMPS).
 
 ```bash
-python -m verification.taylor_test      # about 1 min, serial, dolfinx 0.8
+python -m verification.taylor_test_log      # about 1 min, serial
 ```
 
-It prints a table of R_grad and R_hess with the rate between consecutive eps,
-and the average rates.
-
-### Expected result
-
-```
-     eps          R_grad          R_hess   rate_grad   rate_hess
- 5.0e-01      4.9146e-07      9.3445e-13           -           -
- 2.0e-01      7.8633e-08      6.0670e-14        2.00        2.98
- 1.0e-01      1.9658e-08      7.6201e-15        2.00        2.99
- 5.0e-02      4.9146e-09      9.5476e-16        2.00        3.00
- 2.0e-02      7.8633e-10      6.1361e-17        2.00        3.00
- 1.0e-02      1.9658e-10      7.5951e-18        2.00        3.01
- 5.0e-03      4.9146e-11      8.9112e-19        2.00        3.09
-
-Average rate R_grad: 2.000  (expected 2)  ✓ PASS
-Average rate R_hess: 2.992  (expected 3)  ✓ PASS
-```
-
-The average is taken over the first four rates (the last two are closest to
-round-off). The paper reports 2.00 and 2.98.
+It prints R_grad and R_hess with the rate between consecutive eps and the
+average rates: 2.00 and 3.00, as in the paper.
 
 Outputs in `results/verification/` (change with `--output-dir`):
 
 | File | Content |
 |---|---|
-| **`fig_taylor.pdf/.png`** | **Fig. 2** of the paper (paper style from `paper_style.py`) |
-| `taylor_remainders.txt` | eps, R_grad, R_hess |
+| **`fig_taylor_log.pdf/.png`** | **Fig. 2** of the paper |
+| `taylor_remainders_log.txt` | eps, R_grad, R_hess |
 
-**Notes**
-
-- The test differentiates with respect to C itself, with the regularized
-  functional J = J_data + alpha J_smooth (alpha = 1e-3), not the MAP functional
-  in m = ln C used for the results. `HessianOperator` (`hessian_ucq.py`) is the
-  same code in both cases (UFL differentiates exp(m) automatically), so the
-  test checks the same implementation.
-- The ellipsoid mesh is read from `lv_ellipsoid/` (created in Step 1); if the
-  folder does not exist, the script creates it.
+`verification/taylor_test.py` runs the same test in the earlier
+parameterization in C, with a regularized functional
+(`python -m verification.taylor_test`, writes `fig_taylor.pdf`); it is kept as
+an additional check.
 
 ---
 
@@ -367,3 +346,7 @@ bash patient/run_patient.sh figures   # all figures and tables, from the runs
 
 Figs. 10 and 11 use one camera, turned around the long axis by `AZ` degrees
 (default 0): e.g. `AZ=216 bash patient/run_patient.sh figures`.
+
+Table 6 (Section 3.5) summarizes the computational cost of Steps 3–5: its
+counts (forward solves, Hessian actions) are in the `metrics*.json` files of
+those runs; its wall times depend on the machine.
