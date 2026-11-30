@@ -55,7 +55,7 @@ from cardiac_utils import (
     save_selected_nodes,
     select_distributed_nodes,
 )
-from lv_geometry import (
+from patient.lv_geometry import (
     MARKERS,
     FIBROSIS_LABELS,
     cell_volumes,

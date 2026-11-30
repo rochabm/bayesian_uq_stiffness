@@ -34,7 +34,7 @@ import matplotlib.pyplot as plt
 from matplotlib import colors, cm
 from scipy.special import ndtri
 
-from plot_lv_views import (read_case, crop_white, get_cmap, long_axis,
+from patient.plot_lv_views import (read_case, crop_white, get_cmap, long_axis,
                            apply_paper_style, save_figure)
 
 

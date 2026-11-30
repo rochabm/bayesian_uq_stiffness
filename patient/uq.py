@@ -65,9 +65,9 @@ from dolfinx.fem.petsc import NonlinearProblem, LinearProblem
 from dolfinx.nls.petsc import NewtonSolver
 from dolfinx.io import XDMFFile
 
-from ex03_lv_vtu_forward import (load_lv_geometry, prob_ventricle_passive_filling,
+from patient.forward import (load_lv_geometry, prob_ventricle_passive_filling,
                                  stiffness_field)
-from lv_geometry import FIBROSIS_LABELS
+from patient.lv_geometry import FIBROSIS_LABELS
 from cardiac_utils import select_distributed_nodes, save_selected_nodes
 from hessian_ucq import HessianOperator
 from newton_cg_solver import inexact_newton_cg
