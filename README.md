@@ -13,8 +13,10 @@ patient LV mesh given as a `.vtu` with fibrosis labels (Case 3).
 
 ```bash
 conda env create -f environment.yml && conda activate fenicsx-env-08
-# MAP of Case 2 (ellipsoid, stiff inclusion) by inexact Newton-CG, a few minutes:
-python -m drivers.map --mesh ellipsoid --cases fibrosis --methods newtoncg
+# MAP of Case 2 (ellipsoid, stiff inclusion) by inexact Newton-CG, a few minutes
+# (tolerances of the paper runs: 12 iterations, C_rel_L2 = 1.44 %, Table 3):
+python -m drivers.map --mesh ellipsoid --cases fibrosis --methods newtoncg \
+    --gtol 1e-6 --ftol 1e-12
 # ... and its Laplace approximation (100 eigenpairs):
 python -m drivers.uq --mesh ellipsoid --case fibrosis --data-noise 0 \
     --map-from results/map/fibrosis/m_map_newtoncg_fibrosis.npy
