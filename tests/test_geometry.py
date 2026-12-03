@@ -2,7 +2,7 @@
 test_geometry.py
 ----------------
 Unit tests of cardiac_uq.truth and cardiac_uq.geometry (seconds, dolfinx 0.8).
-The .vtu test runs only if data/Patient_7_lv_tissue.vtu is present (a few seconds more).
+The .vtu test runs only if data/lv_patient_7_tissue.vtu is present (a few seconds more).
 
     python -m tests.test_geometry          # or: pytest tests/test_geometry.py
 """
@@ -17,7 +17,7 @@ from dolfinx import fem, mesh
 from cardiac_uq.geometry import BASE_MARKER, ENDO_MARKER, fixed_base_bc, load_geometry
 from cardiac_uq.truth import inclusion_field, true_stiffness
 
-PATIENT_VTU = Path("data/Patient_7_lv_tissue.vtu")
+PATIENT_VTU = Path("data/lv_patient_7_tissue.vtu")
 
 
 def box_geo(p0=(0, 0, 0), p1=(1, 1, 1), n=4, tissue=None):

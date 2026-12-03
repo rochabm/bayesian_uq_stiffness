@@ -33,7 +33,7 @@ Usage:
     python prior_calibration.py --mesh ellipsoid --sigma 1.5 --rho 10 --m0 2.5 \\
         --truth fibrosis --output-dir calib_ellipsoid
     # Case 3 (patient LV)
-    python prior_calibration.py --mesh Patient_7_lv_tissue.vtu --truth tissue \\
+    python prior_calibration.py --mesh lv_patient_7_tissue.vtu --truth tissue \\
         --sigma 0.7 --rho 15 --order 4 --log --output-dir calib_lv
     # quick sweep of rho (prints a table, no files)
     python prior_calibration.py --mesh ellipsoid --sweep-rho 5 7.5 10 15 20

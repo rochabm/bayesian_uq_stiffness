@@ -2,7 +2,7 @@
 make_lv_ellipsoid_vtu.py
 ------------------------
 Writes the ellipsoid LV of Cases 1-2 (cardiac-geometriesx, as in the paper runs)
-as a .vtu with the same structure as Patient_7_lv_tissue.vtu, so that it can be
+as a .vtu with the same structure as lv_patient_7_tissue.vtu, so that it can be
 used like a patient mesh:
 
     tetrahedra

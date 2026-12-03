@@ -9,7 +9,7 @@ Field sources
 -------------
   --h5 results/patient/map/tissue/map_tissue.h5      (default rows: C_true, C_map)
                                          top row ground truth, bottom row MAP
-  --vtu Patient_7_lv_tissue.vtu          ground truth only, from the tissue labels
+  --vtu lv_patient_7_tissue.vtu          ground truth only, from the tissue labels
                                          (2 kPa healthy, 6 kPa in tissue 1, 2;
                                          nodal average = the P1 truth of drivers.map/uq)
   --vtu ... --cells                      sharp cell-wise labels instead
@@ -22,9 +22,9 @@ base at the top. The long axis and the base side are found from the mesh;
 --azimuth0 rotates the whole set (e.g. to start at the septum).
 
 Usage:
-    python plot_lv_views.py --vtu Patient_7_lv_tissue.vtu
+    python plot_lv_views.py --vtu lv_patient_7_tissue.vtu
     python plot_lv_views.py --h5 results/patient/uq/tissue/uq_tissue.h5 --field C_map
-    python plot_lv_views.py --vtu Patient_7_lv_tissue.vtu --n-views 4 --azimuth0 30
+    python plot_lv_views.py --vtu lv_patient_7_tissue.vtu --n-views 4 --azimuth0 30
 Writes <out>.pdf/.png  (default lv_views_<field>).
 """
 

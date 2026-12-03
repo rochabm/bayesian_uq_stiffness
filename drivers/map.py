@@ -14,7 +14,7 @@ and --config FILE uses another file.
 
     python -m drivers.map --mesh ellipsoid                       # Cases 1 and 2
     python -m drivers.map --mesh ellipsoid --cases fibrosis --methods newtoncg
-    python -m drivers.map --mesh data/Patient_7_lv_tissue.vtu    # Case 3 truth (tissue)
+    python -m drivers.map --mesh data/lv_patient_7_tissue.vtu    # Case 3 truth (tissue)
     python -m drivers.map --mesh data/Patient_X.vtu --cases tissue linear
 
 True fields (--cases): linear, inclusion (= fibrosis, ellipsoid coordinates), tissue

@@ -5,6 +5,3 @@ lv_ellipsoid/
 __pycache__/
 *.pyc
 dof_coords.*
-# meshes in data/ stay local (the patient mesh is not published), except the ellipsoid
-data/*
-!data/lv_ellipsoid.vtu

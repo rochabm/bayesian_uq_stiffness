@@ -61,11 +61,23 @@ conda activate fenicsx-env-08
 
 ---
 
+## Data
+
+| File | Content |
+|---|---|
+| `data/lv_patient_7_tissue.vtu` | patient LV of Case 3 (Patient 7): 13754 nodes, 63932 tetrahedra, cell field `tissue` (0 healthy, 1 and 2 fibrosis); the fibres are computed rule-based (+40° endo, −50° epi) when the mesh is read |
+| `data/lv_ellipsoid.vtu` | ellipsoid LV of Cases 1–2: 771 nodes, 2838 tetrahedra, `tissue` = 0, fibres of cardiac-geometriesx as `f_0`, `s_0`, `n_0`; optional (see below) — the paper runs build the mesh with `--mesh ellipsoid` |
+
+Any LV mesh in the same format (tetrahedra and a cell field `tissue`, flat base)
+can be used with `--mesh <file>.vtu`.
+
+---
+
 ## Drivers and configs
 
 The inverse problems are run by two drivers. Both work on the ellipsoid
 (`--mesh ellipsoid`) and on any LV mesh given as a `.vtu` with the cell field
-`tissue` (labels 1, 2 = fibrosis), e.g. `--mesh data/Patient_7_lv_tissue.vtu`.
+`tissue` (labels 1, 2 = fibrosis), e.g. `--mesh data/lv_patient_7_tissue.vtu`.
 
 - **`drivers/map.py` — MAP estimate.** Generates the synthetic data for a true
   stiffness field (optionally with noise), then minimizes the negative log-posterior
@@ -140,7 +152,7 @@ python -m priors.plot_prior_calibration results/priors/calib_case2 \
     --plane-point -5 -2 -9 --plane-normal 0 1 0
 
 # Case 3 (patient LV, segmented fibrosis), k = 4                       (~10 min)
-python -m priors.prior_calibration --mesh data/Patient_7_lv_tissue.vtu --order 4 --log \
+python -m priors.prior_calibration --mesh data/lv_patient_7_tissue.vtu --order 4 --log \
     --m0 0.6931471805599453 --truth tissue --match-truth --centre-truth \
     --output-dir results/priors/calib_case3
 
@@ -308,7 +320,7 @@ bash ellipsoid/run_uq_study.sh figures   # all figures and tables, from the runs
 
 ## Step 5 — Case 3, patient-specific LV (Section 3.4: Figs. 9–11, Table 5)
 
-Patient 7 mesh (`data/Patient_7_lv_tissue.vtu`): C = 2 kPa in healthy tissue
+Patient 7 mesh (`data/lv_patient_7_tissue.vtu`): C = 2 kPa in healthy tissue
 and 6 kPa in the labelled fibrosis. `drivers/map.py --mesh <vtu>` computes the MAP
 point by inexact Newton-CG (output in `map/tissue/`); `drivers/uq.py` reuses it and computes the Laplace approximation
 (1100 eigenpairs), the posterior variance, samples and the regional stiffness.

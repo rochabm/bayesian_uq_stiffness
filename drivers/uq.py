@@ -19,7 +19,7 @@ Defaults from configs/uq_ellipsoid.json (--mesh ellipsoid) or configs/uq_patient
 --delta default to the calibrated prior of the case (case_priors in the config).
 
     python -m drivers.uq --mesh ellipsoid --case fibrosis --data-noise 0 --k-eig 500
-    python -m drivers.uq --vtu data/Patient_7_lv_tissue.vtu --num-nodes 128 --load -3 \\
+    python -m drivers.uq --vtu data/lv_patient_7_tissue.vtu --num-nodes 128 --load -3 \\
         --order 4 --gamma 2.038 --delta 0.1234 --k-eig 1100 \\
         --map-from results/patient/map/tissue/m_map_newtoncg_tissue.npy
 

@@ -1,7 +1,7 @@
 """LV geometries: the idealized ellipsoid (Cases 1-2) or a patient mesh from a .vtu.
 
     geo = load_geometry("ellipsoid")                       # cardiac_geometries
-    geo = load_geometry("data/Patient_7_lv_tissue.vtu")    # any LV .vtu with "tissue"
+    geo = load_geometry("data/lv_patient_7_tissue.vtu")    # any LV .vtu with "tissue"
 
 Both return the same kind of object, with
 

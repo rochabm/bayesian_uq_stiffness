@@ -1,5 +1,5 @@
 """
-Preprocessing of a patient-specific LV mesh (.vtu, e.g. Patient_7_lv_tissue.vtu).
+Preprocessing of a patient-specific LV mesh (.vtu, e.g. lv_patient_7_tissue.vtu).
 
 Pure numpy / scipy / meshio -- no dolfinx needed, so it can be checked on
 its own. The dolfinx part is cardiac_uq.geometry.load_vtu_geometry.
