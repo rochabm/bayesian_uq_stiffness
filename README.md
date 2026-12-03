@@ -20,7 +20,9 @@ python -m drivers.uq --mesh ellipsoid --case fibrosis --data-noise 0 \
     --map-from results/map/fibrosis/m_map_newtoncg_fibrosis.npy
 ```
 
-Run every command from the repository root. Outputs go to `results/`.
+Run every command from the repository root: the scripts are called as modules
+(`python -m <folder>.<script>`), and the ellipsoid mesh is created once in
+`lv_ellipsoid/` there. Outputs go to `results/`.
 
 ## Paper results
 
@@ -38,71 +40,6 @@ shared `cardiac_uq` package and one driver for both geometries.
 
 ---
 
-## Repository layout
-
-```
-bayesian_uq_stiffness/
-├── README.md
-├── paper_style.py               # common matplotlib style of all paper figures
-├── environment.yml              # conda environment (dolfinx 0.8)
-├── drivers/
-│   ├── map.py                   # MAP estimate, ellipsoid or any patient .vtu (Steps 3, 5)
-│   └── uq.py                    # Laplace approximation, ellipsoid or any patient .vtu (Steps 4, 5)
-├── configs/                     # default options of the drivers, per geometry
-│   ├── map_ellipsoid.json, map_patient.json
-│   └── uq_ellipsoid.json, uq_patient.json
-├── cardiac_uq/                  # the shared code
-│   ├── config.py                # options with defaults from configs/*.json
-│   ├── geometry.py              # ellipsoid or patient .vtu: mesh, markers, fibres, tissue
-│   ├── hessian.py               # Hessian-vector product (incremental forward/adjoint)
-│   ├── inverse.py               # set-up of the inverse problem; synthetic data at the points
-│   ├── laplace.py               # low-rank Laplace posterior: eigensolver, variance, samples
-│   ├── lv_vtu.py                # reads an LV .vtu: boundary markers, fibres, tissue labels
-│   ├── metrics.py               # MAP error metrics and regions (sphere or tissue labels)
-│   ├── model.py                 # Holzapfel-Ogden law, residual, Newton and load stepping
-│   ├── newton_cg.py             # inexact Newton-CG with bounds (Eisenstat-Walker)
-│   ├── objective.py             # MAP objective: forward + adjoint gradient, Hessian
-│   ├── observations.py          # measurement cells, data, noise, likelihood
-│   ├── optimize.py              # L-BFGS-B and inexact Newton-CG on the objective
-│   ├── prior.py                 # BiLaplacian prior
-│   ├── stress.py                # stress post-processing (patient meshes)
-│   ├── synthetic.py             # synthetic data: forward solve, F at the measurement points
-│   ├── tables.py                # LaTeX number formats and booktabs tables
-│   ├── truth.py                 # true stiffness fields: linear, inclusion, from tissue labels
-│   ├── utils.py                 # measurement-point selection, F at the points, output
-│   └── viz.py                   # figure helpers: colour map, reading outputs, colour bars
-├── tests/                       # unit tests and the regression check (see Tests)
-├── data/
-│   └── Patient_7_lv_tissue.vtu  # patient LV mesh with the "tissue" labels (Case 3)
-├── priors/
-│   ├── prior_calibration.py     # calibrates (gamma, delta) of the prior -> Table 2
-│   └── plot_prior_calibration.py  # figures of the calibration           -> Fig. 1
-├── verification/
-│   └── taylor_test_log.py       # Taylor test of the MAP functional in m = ln C -> Fig. 2
-├── ellipsoid/                   # Cases 1 (linear) and 2 (fibrosis), ellipsoid LV
-│   ├── run_noise_study.sh       # drivers.map for both cases, 0/1/3 % noise -> Table 3
-│   ├── make_latex_tables.py     # LaTeX tables from the MAP metrics  -> Table 3
-│   ├── plot_maps.py             # ground truth and MAP maps          -> Fig. 3
-│   ├── run_uq_study.sh          # UQ runs (64/32/16 points), then all UQ figures and tables
-│   ├── plot_uq.py               # eigenvalue spectra; truth, MAP, posterior samples -> Figs. 4, 5
-│   ├── uq_qoi.py                # regional stiffness from 1000 samples              -> Fig. 6
-│   ├── uq_regions.py            # truth, P(C > 4 kPa), std reduction; regional stats -> Fig. 7
-│   ├── plot_scarce.py           # 16 measurement points                              -> Fig. 8
-│   └── table_sensors.py         # 64 / 32 / 16 points                                -> Table 4
-└── patient/                     # Case 3, patient LV (Patient 7) with segmented fibrosis
-    ├── run_patient.sh           # MAP and UQ runs, then all Case 3 figures and tables
-    ├── plot_lv_views.py         # truth and MAP from five views            -> Fig. 9
-    ├── plot_posteriors_lv_patient_v2.py  # truth, MAP, posterior samples   -> Fig. 10
-    ├── plot_uq_lv_patient.py    # posterior summary                        -> Fig. 11
-    └── table_patient.py         # MAP cost and errors                      -> Table 5
-```
-
-**Run every command from the repository root.** The scripts are called as
-modules (`python -m <folder>.<script>`) so that `cardiac_uq/` and
-`paper_style.py` are found, and the
-ellipsoid mesh is created once in `lv_ellipsoid/` at the root, where the later
-steps also look for it.
-
 ## Requirements
 
 ```bash
@@ -118,139 +55,47 @@ conda activate fenicsx-env-08
 | pyvista | | rendered 3-D heart figures |
 | [SciencePlots](https://github.com/garrettj403/SciencePlots) (optional) | | paper style; without it the same look is set from plain rcParams |
 
-The patient mesh (Case 3) is read with meshio only, so the prior calibration
-of Case 3 doesn't need dolfinx.
-
-**Use dolfinx 0.8.** The forward solver uses `dolfinx.fem.petsc.NonlinearProblem`
-with `dolfinx.nls.petsc.NewtonSolver`. This API changed in dolfinx 0.10, where
-the scripts stop with
-`TypeError: NonlinearProblem.__init__() takes 3 positional arguments but 4 were given`.
-The node ordering also differs between dolfinx versions, which changes the
-selected measurement points; the results of the paper were computed with
-dolfinx 0.8.
-
----
-
-## Step 1 — Prior calibration (Table 2, Fig. 1)
-
-The prior on m = ln C has covariance
-
-    Gamma_prior = (R^-1 M)^(k-1) R^-1,   R = gamma K + delta M + beta M_boundary,
-    beta = sqrt(gamma delta) / 1.42,
-
-with k = 2 (BiLaplacian) or k = 4 (smoother samples). The textbook (Matérn)
-formulas give (gamma, delta) for a target standard deviation sigma and
-correlation length rho, but they assume an unbounded domain. In the thin LV
-wall the actual values differ, so `prior_calibration.py` measures them:
-
-- the exact pointwise prior std,
-- the correlation function, from exact covariance columns,
-
-and returns a **calibrated** pair (`gamma_calibrated`, `delta_calibrated`):
-- `--calibrate-rho` (implied by `--match-truth`) adjusts the input rho until
-  the measured correlation length equals the target;
-- gamma and delta are then scaled by one common factor so that the mean prior
-  std equals sigma exactly.
-
-With `--match-truth` the targets come from the ground truth:
-- sigma = max|ln C_true − m0| / 2, so that the truth lies on the edge of the
-  pointwise 95 % prior band;
-- rho = correlation length of the ground-truth field.
-
-All cases use the prior mean m0 = ln 2 (C = 2 kPa, healthy tissue).
-
-### Commands
-
-```bash
-# Case 1 (ellipsoid, linear truth): sigma from the amplitude, rho = ventricle size   (~1 min)
-# NOTE: the paper uses gamma = 6.22, delta = 9.85e-3, set by hand for these targets;
-#       this command gives the calibrated pair gamma = 6.61, delta = 1.058e-2.
-python -m priors.prior_calibration --mesh ellipsoid --order 2 --log --m0 0.693147 \
-    --truth linear --sigma 0.2027326 --rho 50 --output-dir results/priors/calib_case1
-
-# Case 2 (ellipsoid, spherical fibrosis): targets from the ground truth   (~1 min)
-python -m priors.prior_calibration --mesh ellipsoid --order 2 --log --m0 0.693147 \
-    --truth fibrosis --match-truth --output-dir results/priors/calib_case2
-
-# Fig. 1: prior of Case 2 (m0 +- 2 sigma, prior samples, ground truth) -> fig_prior_3d.pdf
-python -m priors.plot_prior_calibration results/priors/calib_case2 \
-    --plane-point -5 -2 -9 --plane-normal 0 1 0
-
-# Case 3 (patient LV, segmented fibrosis): k = 4, targets from the ground truth   (~10 min)
-python -m priors.prior_calibration --mesh data/Patient_7_lv_tissue.vtu --order 4 --log \
-    --m0 0.6931471805599453 --truth tissue --match-truth --centre-truth \
-    --output-dir results/priors/calib_case3
-
-# Optional: the same figures for Case 3 (not in the paper)
-python -m priors.plot_prior_calibration results/priors/calib_case3
-```
-
-Each run writes to its `--output-dir`:
-
-| File | Content |
-|---|---|
-| `calib_summary.txt` | targets, achieved std and correlation length, **`gamma_calibrated`, `delta_calibrated`** |
-| `calib_corr.txt` | measured correlation vs distance, and the Matérn curve |
-| `calib_fields.npz` | mesh, prior std, prior samples, truth (input of the plot script) |
-| `calib_fields.xdmf/.h5`, `calib_fields.vtu` | the same fields for ParaView |
-
-`plot_prior_calibration.py` writes into the same folder:
-
-| File | Content |
-|---|---|
-| **`fig_prior_3d.pdf/.png`** | **Fig. 1** of the paper (from `calib_case2`) |
-| `fig_prior_calibration.pdf/.png` | measured correlation vs the Matérn curve, histogram of the prior std |
-| `fig_prior_samples.pdf/.png` | the same fields on a planar cut |
-
-The calibrated pairs in `calib_summary.txt` are the gamma and delta of
-Table 2 (beta = sqrt(gamma delta) / 1.42), and the values passed to the
-inverse problems with `--gamma` / `--delta`.
-
----
-
-## Step 2 — Gradient and Hessian verification (Fig. 2)
-
-Taylor remainder test of the adjoint gradient G and the Hessian action H of
-the MAP functional in m = ln C,
-
-    J(m) = Phi(m) + 1/2 (m - m0)^T H_prior (m - m0),
-
-at a base point m along a random unit direction h:
-
-    R_grad(eps) = | J(m + eps h) - J(m) - eps <G, h> |                    = O(eps^2)
-    R_hess(eps) = | J(m + eps h) - J(m) - eps <G, h> - eps^2/2 <h, H h> | = O(eps^3)
-
-The gradient and the Hessian are computed as in the MAP and UQ runs (adjoint
-gradient, `HessianOperator` from `cardiac_uq/hessian.py` plus the prior). Setup:
-ellipsoid mesh, synthetic data from the linear ground truth of Case 1 at 64
-measurement points (sigma = 1e-3), Case 1 prior, homogeneous base point
-C = 3 kPa, eps from 5e-3 to 5e-1. Every evaluation solves the forward problem
-from zero displacement with the same load steps (p_endo = 2 kPa in 2 steps),
-a Newton tolerance of 1e-12 and a direct solver (MUMPS).
-
-```bash
-python -m verification.taylor_test_log      # about 1 min, serial
-```
-
-It prints R_grad and R_hess with the rate between consecutive eps and the
-average rates: 2.00 and 3.00, as in the paper.
-
-Outputs in `results/verification/` (change with `--output-dir`):
-
-| File | Content |
-|---|---|
-| **`fig_taylor_log.pdf/.png`** | **Fig. 2** of the paper |
-| `taylor_remainders_log.txt` | eps, R_grad, R_hess |
+**Use dolfinx 0.8.** With dolfinx 0.10 the forward solver stops with
+`TypeError: NonlinearProblem.__init__() takes 3 positional arguments but 4 were given`
+(API change), and the node ordering, hence the selected measurement points, differs.
 
 ---
 
 ## Drivers and configs
 
-`drivers/map.py` (MAP) and `drivers/uq.py` (Laplace approximation) run on the
-ellipsoid or on any LV mesh given as a `.vtu` with the cell field `tissue` (labels
-1, 2 = fibrosis). Their defaults are in `configs/<driver>_ellipsoid.json` or
-`configs/<driver>_patient.json`, chosen by `--mesh`; options on the command line win,
-and `--config FILE` uses another file. For another patient, with the Case 3 prior:
+The inverse problems are run by two drivers. Both work on the ellipsoid
+(`--mesh ellipsoid`) and on any LV mesh given as a `.vtu` with the cell field
+`tissue` (labels 1, 2 = fibrosis), e.g. `--mesh data/Patient_7_lv_tissue.vtu`.
+
+- **`drivers/map.py` — MAP estimate.** Generates the synthetic data for a true
+  stiffness field (optionally with noise), then minimizes the negative log-posterior
+  in m = ln C with L-BFGS-B and/or inexact Newton-CG (`--methods`), from the same
+  initial guess. Writes the MAP points (`m_map_<method>_<case>.npy`), the error
+  metrics and costs (`metrics_<case>.json`), the fields for ParaView and the
+  convergence histories.
+- **`drivers/uq.py` — Laplace approximation.** Computes the MAP point (or loads it
+  with `--map-from`), the leading eigenpairs of the prior-preconditioned
+  data-misfit Hessian, the pointwise posterior variance and posterior samples. On
+  `.vtu` meshes it also writes the regional statistics and the regional stiffness
+  QoIs (fibrosis / border / healthy tissue).
+
+Defaults come from `configs/<driver>_ellipsoid.json` or `configs/<driver>_patient.json`,
+chosen by `--mesh`. Options on the command line win; `--config FILE` uses another
+file. On the ellipsoid, `drivers/uq.py` takes the calibrated prior of the case when
+`--gamma`/`--delta` are not given.
+
+The true field is chosen with `--cases` (`drivers/map.py`, several allowed) or
+`--case` (`drivers/uq.py`):
+
+- `linear` — 2 kPa to 3 kPa along x (Case 1); any mesh.
+- `inclusion` (or `fibrosis`) — a smooth stiff sphere, 6 kPa in 2 kPa (Case 2); its
+  centre is given in ellipsoid coordinates, so it is meant for the ellipsoid.
+- `tissue` — 2 kPa in healthy tissue and 6 kPa in the labelled fibrosis (Case 3);
+  `.vtu` meshes only. `--truth-space P1` (default, nodal average) or `DG0`
+  (cell-wise); `--c-healthy` and `--fibrosis-factor` change the values.
+
+Another patient, with the prior of Case 3 (calibrate a new prior first, Step 1, if
+the geometry or the fibrosis differ much from Patient 7):
 
 ```bash
 python -m drivers.map --mesh data/Patient_X.vtu --num-nodes 128 --load -3 \
@@ -261,9 +106,72 @@ python -m drivers.uq  --mesh data/Patient_X.vtu --num-nodes 128 --load -3 \
     --output-dir results/patients/X/uq
 ```
 
-The true field is chosen with `--cases` (`tissue`, `linear`; `inclusion` is placed in
-ellipsoid coordinates). Calibrate the prior for a new mesh first (Step 1) if its
-geometry or fibrosis differs much from Patient 7.
+---
+
+## Step 1 — Prior calibration (Table 2, Fig. 1)
+
+`priors/prior_calibration.py` computes the calibrated (gamma, delta) of the prior
+for each case; `priors/plot_prior_calibration.py` draws the figures.
+
+```bash
+# Case 1 (ellipsoid, linear truth)                                     (~1 min)
+# The paper uses gamma = 6.22, delta = 9.85e-3, set by hand for these targets;
+# this command gives the calibrated pair gamma = 6.61, delta = 1.058e-2.
+python -m priors.prior_calibration --mesh ellipsoid --order 2 --log --m0 0.693147 \
+    --truth linear --sigma 0.2027326 --rho 50 --output-dir results/priors/calib_case1
+
+# Case 2 (ellipsoid, spherical fibrosis)                               (~1 min)
+python -m priors.prior_calibration --mesh ellipsoid --order 2 --log --m0 0.693147 \
+    --truth fibrosis --match-truth --output-dir results/priors/calib_case2
+
+# Fig. 1: prior of Case 2
+python -m priors.plot_prior_calibration results/priors/calib_case2 \
+    --plane-point -5 -2 -9 --plane-normal 0 1 0
+
+# Case 3 (patient LV, segmented fibrosis), k = 4                       (~10 min)
+python -m priors.prior_calibration --mesh data/Patient_7_lv_tissue.vtu --order 4 --log \
+    --m0 0.6931471805599453 --truth tissue --match-truth --centre-truth \
+    --output-dir results/priors/calib_case3
+
+# Optional: the same figures for Case 3 (not in the paper)
+python -m priors.plot_prior_calibration results/priors/calib_case3
+```
+
+Each calibration writes to its `--output-dir`:
+
+| File | Content |
+|---|---|
+| `calib_summary.txt` | targets, achieved std and correlation length, **`gamma_calibrated`, `delta_calibrated`** (Table 2) |
+| `calib_corr.txt` | measured correlation vs distance, and the Matérn curve |
+| `calib_fields.npz` | mesh, prior std, prior samples, truth (input of the plot script) |
+| `calib_fields.xdmf/.h5`, `calib_fields.vtu` | the same fields for ParaView |
+
+The plot script writes into the same folder:
+
+| File | Content |
+|---|---|
+| **`fig_prior_3d.pdf/.png`** | **Fig. 1** of the paper (from `calib_case2`) |
+| `fig_prior_calibration.pdf/.png` | measured correlation vs the Matérn curve, histogram of the prior std |
+| `fig_prior_samples.pdf/.png` | the same fields on a planar cut |
+
+---
+
+## Step 2 — Gradient and Hessian verification (Fig. 2)
+
+Taylor remainder test of the adjoint gradient and the Hessian action of the MAP
+functional in m = ln C (Case 1 setup, the same code as the MAP and UQ runs):
+
+```bash
+python -m verification.taylor_test_log      # ~1 min
+```
+
+It prints the remainders, the rates between consecutive eps and the average
+rates (2.00 and 3.00). Outputs in `results/verification/` (change with `--output-dir`):
+
+| File | Content |
+|---|---|
+| **`fig_taylor_log.pdf/.png`** | **Fig. 2** of the paper |
+| `taylor_remainders_log.txt` | eps, R_grad, R_hess |
 
 ---
 
