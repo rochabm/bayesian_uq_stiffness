@@ -21,8 +21,9 @@ True fields (--cases): linear, inclusion (= fibrosis, ellipsoid coordinates), ti
 (.vtu labels; --truth-space P1 or DG0). Methods (--methods): lbfgsb, newtoncg; both
 start from the same initial guess.
 
-Error metrics: ellipsoid regions core/transition/healthy (Tables 3-4), .vtu regions
-fibrosis/border/healthy from the labels (Table 5); see cardiac_uq/metrics.py.
+Error metrics: regions core/transition/healthy of the Case 2 inclusion (Tables 3-4),
+or fibrosis/border/healthy from the tissue labels if the mesh has fibrosis (Table 5);
+see cardiac_uq/metrics.py.
 
 OUTPUTS per case in <output-dir>/<case>/:
     map_<case>.xdmf/.h5          m and C (true, init, each method, "map" = Newton-CG if
@@ -50,7 +51,7 @@ from dolfinx.io import XDMFFile
 from cardiac_uq.config import parse_args
 from cardiac_uq.geometry import load_geometry
 from cardiac_uq.inverse import build_problem, synthetic_data
-from cardiac_uq.metrics import Metrics, region_code
+from cardiac_uq.metrics import Metrics, metrics_style, region_code
 from cardiac_uq.optimize import proj_grad_inf, run_lbfgsb, run_newtoncg, save_history
 
 if MPI.COMM_WORLD.size > 1:
@@ -124,7 +125,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 # =============================================================================
 
 geo = load_geometry(args.mesh, fiber_vtu=args.fiber_vtu)
-STYLE = "sphere" if geo.kind == "ellipsoid" else "tissue"
+STYLE = metrics_style(geo)          # sphere regions, or tissue labels if any fibrosis
 prob = build_problem(geo, args)
 met = Metrics(prob, STYLE)
 obj, prior, Va, V = prob.obj, prob.prior, prob.Va, prob.V

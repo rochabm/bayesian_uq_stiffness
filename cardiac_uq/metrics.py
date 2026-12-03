@@ -1,6 +1,6 @@
 """Error metrics of a MAP estimate against the truth, and the regions they use.
 
-Two definitions are kept, as in the paper:
+Two definitions are kept, as in the paper (metrics_style(geo) picks one):
 
   style "sphere" (ellipsoid, Tables 3-4): regions core / transition / healthy by the
       distance to the centre of the Case 2 inclusion; C_rel_L2 with the consistent
@@ -22,6 +22,15 @@ from dolfinx import fem
 from cardiac_uq.utils import compute_Fh
 
 INCLUSION = dict(centre=(-5.0, -2.0, -9.0), r0=5.0, r1=10.0)     # Case 2, cardiac_uq.truth
+
+
+def metrics_style(geo):
+    """'tissue' for meshes with fibrosis labels (Case 3), else 'sphere' (Cases 1-2,
+    also the ellipsoid written as a .vtu without labels)."""
+    from cardiac_uq.lv_vtu import FIBROSIS_LABELS
+    if geo.data is not None and np.isin(geo.data.tissue, FIBROSIS_LABELS).any():
+        return "tissue"
+    return "sphere"
 
 
 def sphere_regions(Va, centre=INCLUSION["centre"], r0=INCLUSION["r0"], r1=INCLUSION["r1"]):

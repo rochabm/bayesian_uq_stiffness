@@ -52,7 +52,7 @@ from cardiac_uq.config import parse_args
 from cardiac_uq.geometry import load_geometry
 from cardiac_uq.inverse import build_problem, synthetic_data
 from cardiac_uq.laplace import LowRankLaplace, generalized_eigenpairs
-from cardiac_uq.metrics import region_code, sphere_regions, tissue_regions
+from cardiac_uq.metrics import metrics_style, region_code, sphere_regions, tissue_regions
 from cardiac_uq.optimize import run_newtoncg
 from cardiac_uq.tables import booktabs
 
@@ -150,7 +150,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 # =============================================================================
 
 geo = load_geometry(args.mesh, fiber_vtu=args.fiber_vtu)
-TISSUE = geo.kind != "ellipsoid"
+TISSUE = metrics_style(geo) == "tissue"     # fibrosis labels -> Case 3 regions and QoIs
 P = build_problem(geo, args)
 obj, prior, Va = P.obj, P.prior, P.Va
 LO, HI = P.bounds
