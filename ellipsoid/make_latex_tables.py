@@ -1,7 +1,7 @@
 """
 make_latex_tables.py
 --------------------
-Builds LaTeX tables from the ex06 noise study:
+Builds LaTeX tables from the drivers.map noise study:
 
     <root>/noise_000/{linear,fibrosis}/metrics_<case>.json
     <root>/noise_001/...
@@ -26,33 +26,15 @@ import argparse
 import json
 from pathlib import Path
 
+from cardiac_uq.tables import DASH, num_tex as sci, pct_tex as pct
+
 CASE_ORDER = ["linear", "fibrosis"]
 CASE_LABEL = {"linear": "Case 1 (linear)", "fibrosis": "Case 2 (fibrosis)"}
 METHOD_ORDER = ["lbfgsb", "newtoncg"]
 METHOD_LABEL = {"lbfgsb": "L-BFGS-B", "newtoncg": "Newton-CG"}
-DASH = "--"
-
-
 # =============================================================================
 # formatting helpers
 # =============================================================================
-
-def sci(x, d=2):
-    """Number in LaTeX math: plain if 1e-2 <= |x| < 1e4, else a x 10^b."""
-    if x is None:
-        return DASH
-    x = float(x)
-    if x == 0.0:
-        return "$0$"
-    if 1e-2 <= abs(x) < 1e4:
-        return f"${x:.{d}f}$" if abs(x) < 100 else f"${x:.{max(d-1,0)}f}$"
-    mant, exp = f"{x:.{d}e}".split("e")
-    return f"${mant}\\times10^{{{int(exp)}}}$"
-
-
-def pct(x, d=2):
-    return DASH if x is None else f"${100.0*float(x):.{d}f}$"
-
 
 def integer(x):
     return DASH if x is None else f"${int(round(float(x)))}$"
@@ -130,7 +112,7 @@ def load(root):
 
 
 def noise(r):
-    """Noise block of the current ex06 json ('data_noise'), normalized."""
+    """Noise block of the current drivers.map json ('data_noise'), normalized."""
     n = r.get("data_noise", {})
     n_obs = 9 * int(r.get("settings", {}).get("n_sensors", 64))
     return dict(level=float(n.get("level", 0.0)),

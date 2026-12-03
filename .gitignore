@@ -1,0 +1,7 @@
+# outputs and caches (never commit results)
+results/
+reference/
+lv_ellipsoid/
+__pycache__/
+*.pyc
+dof_coords.*

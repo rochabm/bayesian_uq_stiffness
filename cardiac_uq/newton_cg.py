@@ -1,52 +1,15 @@
-"""
-newton_cg_solver.py
----------------------
-Inexact (truncated) Newton-CG solver for the inverse problem in ex04,
-using the validated HessianOperator (hessian_ucq.py) for genuine
-second-order steps -- as opposed to L-BFGS-B's quasi-Newton curvature
-approximation.
+"""Inexact (truncated) Newton-CG with bounds, for the MAP problem.
 
-WHY THIS IS A GOOD HESSIAN VALIDATION TEST
---------------------------------------------
-A finite-difference check on isolated random directions can pass even
-if the Hessian has subtle inconsistencies that only show up over a
-full optimization trajectory. A genuine Newton-CG method using a
-CORRECT Hessian should show fast (super-linear / locally quadratic)
-convergence near the optimum. Slow, erratic, or divergent behavior
-here is a much stronger signal of a remaining Hessian bug than a
-single-point finite-difference test.
+    x, history = inexact_newton_cg(eval_J, eval_gradient, build_hessian_operator, x0,
+                                   max_outer_iter, grad_tol, ftol, cg_tol, cg_maxiter,
+                                   bounds=(lo, hi), eisenstat_walker=True)
 
-SCOPE OF THIS IMPLEMENTATION (deliberately simplified)
----------------------------------------------------------
-- NO bound constraints (CC in [1, 16] is NOT enforced here). This is
-  a first validation pass; box constraints would require a
-  projected-Newton or trust-region-with-bounds variant, deferred
-  until this simpler version is shown to work well.
-- Fixed (not Eisenstat-Walker adaptive) inner CG tolerance, for
-  simplicity.
-- Backtracking Armijo line search (simple, robust, no bound projection).
-- Negative curvature detected inside CG -- on detection, CG returns
-  the best direction found so far (truncated Newton, no trust-region
-  radius -- just truncation here for simplicity).
-
-USAGE
------
-    from newton_cg_solver import inexact_newton_cg
-
-    x_opt, history = inexact_newton_cg(
-        eval_J, eval_gradient, build_hessian_operator,
-        x0=CC.x.array.copy(),
-        max_outer_iter=30,
-        grad_tol=1e-6,
-        cg_tol=0.1,
-        cg_maxiter=50,
-    )
-
-`build_hessian_operator` must be a callable taking no arguments and
-returning a fresh HessianOperator instance built at the CURRENT
-(uh, CC) state -- since the Hessian must be re-linearized at every
-outer iteration. See the integration snippet at the bottom of this
-file for how to wire this into ex04.
+Outer loop: projected gradient test, CG-Steihaug on the free variables (negative
+curvature truncates the step), Eisenstat-Walker inner tolerance, projected
+backtracking (Armijo) line search; stops on the projected gradient (gtol) or the
+relative decrease of J (ftol). build_hessian_operator() is called once per outer
+iteration, right after eval_J/eval_gradient at the current point, and returns an
+object with .mult(x). Used by cardiac_uq.optimize.run_newtoncg.
 """
 
 import numpy as np
@@ -358,48 +321,3 @@ def inexact_newton_cg(eval_J, eval_gradient, build_hessian_operator,
     return x, history
 
     return x, history
-
-
-# =============================================================================
-# integration snippet -- how to wire this into ex04
-# =============================================================================
-#
-# Paste this AFTER the multi-start optimization block in ex04 (i.e.
-# after best_CC has been found by L-BFGS-B), to compare Newton-CG's
-# trajectory against L-BFGS-B's.
-#
-# from newton_cg_solver import inexact_newton_cg
-# from hessian_ucq import HessianOperator
-#
-# def build_hop():
-#     # rebuild the adjoint at the CURRENT uh/CC (already updated by
-#     # eval_gradient's internal _solve_and_cache call)
-#     lmbda_current = adj_problem.solve()
-#     lmbda_current.x.scatter_forward()
-#     return HessianOperator(Fun, Jfunctional, uh, CC, lmbda_current,
-#                             V, Va, facet_tags, domain)
-#
-# x0_newton = cc_init.copy()  # same starting point as L-BFGS-B's last
-#                              # multi-start, for a fair comparison
-#
-# x_opt, history = inexact_newton_cg(
-#     eval_J, eval_gradient, build_hop,
-#     x0=x0_newton,
-#     max_outer_iter=30,
-#     grad_tol=my_gtol,
-#     cg_tol=0.1,
-#     cg_maxiter=50,
-# )
-#
-# print("\nNewton-CG final J:", eval_J(x_opt))
-# print("L-BFGS-B final J  :", best_J)
-#
-# import matplotlib.pyplot as plt
-# newton_J = [h["J"] for h in history]
-# plt.figure()
-# plt.semilogy(newton_J, label="Newton-CG")
-# plt.semilogy(vals_func, label="L-BFGS-B")
-# plt.xlabel("outer iteration")
-# plt.ylabel("J")
-# plt.legend()
-# plt.savefig("newton_vs_lbfgsb_convergence.png", dpi=150)

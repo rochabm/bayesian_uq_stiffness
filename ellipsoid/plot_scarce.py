@@ -14,10 +14,10 @@ Reads (no dolfinx, no new computations):
     <run>/<case>/eigenvalues_<case>.txt      (every --spectra run)
 
 Usage:
-    python plot_scarce.py --sensors 16                             # out_ex07_s16 only
-    python plot_scarce.py --sensors 32                             # out_ex07_s32 only
-    python plot_scarce.py --root out_ex07_s16 --n-sensors 16 \
-        --spectra out_ex07:64 out_ex07_s32:32 out_ex07_s16:16      # 16 maps, three spectra
+    python plot_scarce.py --sensors 16                             # results/ellipsoid/uq_s16 only
+    python plot_scarce.py --sensors 32                             # results/ellipsoid/uq_s32 only
+    python plot_scarce.py --root results/ellipsoid/uq_s16 --n-sensors 16 \
+        --spectra results/ellipsoid/uq:64 results/ellipsoid/uq_s32:32 results/ellipsoid/uq_s16:16      # 16 maps, three spectra
     python plot_scarce.py --clim 1 10                              # fixed C range
 Writes <out>.pdf/.png (default out_compare_sensors/scarce_fibrosis_s<N>)
 """
@@ -29,43 +29,22 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib import colors, cm
+
 from scipy.special import ndtr
 
-from ellipsoid.plot_maps import read_case, MatplotlibPanels, crop_white, get_cmap
+from cardiac_uq.viz import add_colorbar, crop_white, get_cmap, read_case, show_image as show
+from ellipsoid.plot_maps import MatplotlibPanels
 from ellipsoid.uq_regions import PyVistaPanelsSensors, sensor_coords
 from paper_style import apply_paper_style, save_figure, COLORS
-
-
-def add_colorbar(fig, slot_spec, clim, cmap, label, frac_w=0.13):
-    slot = fig.add_subplot(slot_spec)
-    slot.set_axis_off()
-    pos = slot.get_position()
-    h = pos.height * 0.75
-    cax = fig.add_axes([pos.x0 + 0.02 * pos.width, pos.y0 + (pos.height - h) / 2,
-                        frac_w * pos.width, h])
-    cax.set_zorder(5)
-    cb = fig.colorbar(cm.ScalarMappable(norm=colors.Normalize(*clim), cmap=cmap), cax=cax)
-    cb.set_label(label)
-    cb.ax.tick_params(direction="out", length=3, width=0.6, right=True, left=False)
-    cb.ax.minorticks_off()
-    cb.outline.set_linewidth(0.8)
-    return cb
-
-
-def show(ax, img, title):
-    ax.imshow(img, interpolation="lanczos")
-    ax.set_axis_off()
-    ax.set_title(title, pad=2)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sensors", type=int, default=None, metavar="N",
-                    help="Shortcut: maps from out_ex07_s<N> with N sensors (e.g. 16 or 32)")
-    ap.add_argument("--root", "--root16", dest="root", default="out_ex07_s16",
-                    help="Run whose maps are shown (default out_ex07_s16)")
+                    help="Shortcut: maps from results/ellipsoid/uq_s<N> with N sensors (e.g. 16 or 32)")
+    ap.add_argument("--root", "--root16", dest="root", default="results/ellipsoid/uq_s16",
+                    help="Run whose maps are shown (default results/ellipsoid/uq_s16)")
     ap.add_argument("--n-sensors", "--n-scarce", dest="n_sensors", type=int, default=16,
                     help="Sensors of --root (default 16)")
     ap.add_argument("--spectra", nargs="+", default=None, metavar="ROOT:N",
@@ -103,7 +82,7 @@ def main():
     Panels = PyVistaPanelsSensors if backend == "pyvista" else MatplotlibPanels
 
     if a.sensors:
-        a.root, a.n_sensors = f"out_ex07_s{a.sensors}", a.sensors
+        a.root, a.n_sensors = f"results/ellipsoid/uq_s{a.sensors}", a.sensors
     case, ns = a.case, a.n_sensors
     out = a.out or f"out_compare_sensors/scarce_{case}_s{ns}"
     spectra = []

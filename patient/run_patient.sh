@@ -7,10 +7,10 @@
 #   bash patient/run_patient.sh figures   # Figs. 9-11 and Table 5, from the runs
 #   bash patient/run_patient.sh all       # both
 #
-# run:      MAP by inexact Newton-CG       (map_estimate.py) -> results/patient/map
-#           Laplace approximation          (uq.py)           -> results/patient/uq
+# run:      MAP by inexact Newton-CG       (drivers.map)     -> results/patient/map/tissue
+#           Laplace approximation          (drivers.uq)      -> results/patient/uq/tissue
 #           128 measurement points, p_endo = 3 kPa, 0 % noise, prior with k = 4
-#           (gamma, delta from Step 1, calib_case3); uq.py reuses the MAP point
+#           (gamma, delta from Step 1, calib_case3); drivers.uq reuses the MAP point
 # figures:  Fig. 9   truth and MAP, five views         (plot_lv_views.py)
 #           Fig. 10  truth, MAP, three posterior samples (plot_posteriors_lv_patient_v2.py)
 #           Fig. 11  posterior summary                  (plot_uq_lv_patient.py --bounds)
@@ -30,22 +30,22 @@ AZ=${AZ:-0}            # camera angle around the long axis for Figs. 10 and 11
 
 simulations() {
   mkdir -p $MAP $UQ
-  "$PYTHON" -u -m patient.map_estimate $COMMON --output-dir $MAP 2>&1 | tee $MAP/run.log
-  "$PYTHON" -u -m patient.uq $COMMON --k-eig 1100 --map-from $MAP/m_map_lv_patient.npy \
+  "$PYTHON" -u -m drivers.map $COMMON --output-dir $MAP 2>&1 | tee $MAP/run.log
+  "$PYTHON" -u -m drivers.uq $COMMON --k-eig 1100 --map-from $MAP/tissue/m_map_newtoncg_tissue.npy \
       --output-dir $UQ 2>&1 | tee $UQ/run.log
 }
 
 figures() {
   # Fig. 9: ground truth (top) and MAP (bottom), five views
-  "$PYTHON" -m patient.plot_lv_views --h5 $MAP/map_lv_patient.h5 --out $R/fig_lv_views
+  "$PYTHON" -m patient.plot_lv_views --h5 $MAP/tissue/map_tissue.h5 --out $R/fig_lv_views
   # Fig. 10: ground truth, MAP and three posterior samples
-  "$PYTHON" -m patient.plot_posteriors_lv_patient_v2 --root $UQ --n-samples 3 \
+  "$PYTHON" -m patient.plot_posteriors_lv_patient_v2 --root $UQ/tissue --n-samples 3 \
       --azimuth $AZ --out $R/fig_posteriors
   # Fig. 11: truth, MAP, 5th/95th percentiles; P(C > 4 kPa), std reduction, spectrum
-  "$PYTHON" -m patient.plot_uq_lv_patient --root $UQ --bounds --azimuth $AZ \
+  "$PYTHON" -m patient.plot_uq_lv_patient --root $UQ/tissue --bounds --azimuth $AZ \
       --out $R/fig_uq_panel
   # Table 5
-  "$PYTHON" -m patient.table_patient --root $MAP --out $R/table_patient
+  "$PYTHON" -m patient.table_patient --root $MAP/tissue --out $R/table_patient
 }
 
 case "${1:-}" in

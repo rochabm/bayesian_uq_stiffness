@@ -1,7 +1,7 @@
 """
 prior_calibration.py
 --------------------
-Calibration of the BiLaplacian-type Gaussian prior used in ex05
+Calibration of the BiLaplacian-type Gaussian prior used in the inversions
 (Results section "Prior calibration"):
 
     C = (R^{-1} M)^{k-1} R^{-1},   R = gamma*K + delta*M + beta*M_boundary,
@@ -25,11 +25,11 @@ achieved std / correlation length can differ. This script MEASURES them:
        of Case 1 / 2 / 3 for the figure.
 
 Everything is numpy/scipy (P1 stiffness, mass, boundary mass assembled here;
-identical to the dolfinx forms of ex05 for P1). dolfinx is only needed to get
+identical to the dolfinx forms of the inversions for P1). dolfinx is only needed to get
 the ellipsoid of Cases 1-2 from cardiac_geometries.
 
 Usage:
-    # Cases 1-2 (ellipsoid from cardiac_geometries, same as ex05)
+    # Cases 1-2 (ellipsoid from cardiac_geometries, same as the inversions)
     python prior_calibration.py --mesh ellipsoid --sigma 1.5 --rho 10 --m0 2.5 \\
         --truth fibrosis --output-dir calib_ellipsoid
     # Case 3 (patient LV)
@@ -67,15 +67,8 @@ from scipy.special import kv
 def load_mesh(spec, psize_ref=3.0):
     """Return points (n,3), cells (nc,4), tissue (nc,) or None."""
     if spec == "ellipsoid":
-        import cardiac_geometries
-        geodir = Path("lv_ellipsoid")
-        try:
-            geo = cardiac_geometries.geometry.Geometry.from_folder(geodir)
-        except Exception:
-            geo = cardiac_geometries.mesh.lv_ellipsoid(
-                outdir=geodir, create_fibers=True, fiber_space="DG_0",
-                psize_ref=psize_ref, r_short_epi=10,
-                fiber_angle_endo=40.0, fiber_angle_epi=-50.0)
+        from cardiac_uq.geometry import load_geometry
+        geo = load_geometry("ellipsoid", psize_ref=psize_ref)
         dom = geo.mesh
         pts = np.asarray(dom.geometry.x[:, :3], dtype=float)
         nloc = dom.topology.index_map(dom.topology.dim).size_local
@@ -204,9 +197,9 @@ def truth_field(kind, points, cells, tissue, c_healthy=2.0, factor=3.0):
     if kind == "none":
         return None
     x = points
-    if kind == "linear":                      # ex03 'linear'
+    if kind == "linear":                      # truth 'linear'
         return 2.0 + (x[:, 0] - x[:, 0].min()) / (np.ptp(x[:, 0]) + 1e-30)
-    if kind == "fibrosis":                    # ex03 'fibrosis'
+    if kind == "fibrosis":                    # truth 'inclusion'
         r = np.linalg.norm(x - np.array([-5.0, -2.0, -9.0]), axis=1)
         t = np.clip((10.0 - r) / 5.0, 0.0, 1.0)
         return 2.0 + 4.0 * (3 * t**2 - 2 * t**3)
@@ -338,7 +331,7 @@ def main():
     ap.add_argument("--rho", type=float, default=10.0)
     ap.add_argument("--order", type=int, default=2, choices=[2, 4])
     ap.add_argument("--mass", default="lumped", choices=["lumped", "consistent"],
-                    help="mass matrix in the covariance (ex05 LV: lumped)")
+                    help="mass matrix in the covariance (the inversions LV: lumped)")
     ap.add_argument("--m0", type=float, default=2.5, help="prior mean (C units, or log C with --log)")
     ap.add_argument("--log", action="store_true",
                     help="prior is on m = log C (samples shown as exp(m))")
@@ -477,7 +470,7 @@ def main():
              f"calibration_scale {res['scale']:.6g}",
              f"gamma_calibrated {res['gamma_cal']:.8g}",
              f"delta_calibrated {res['delta_cal']:.8g}",
-             "# use gamma_calibrated / delta_calibrated in ex05 via --gamma/--delta"]
+             "# use gamma_calibrated / delta_calibrated in the inversions via --gamma/--delta"]
     (out / "calib_summary.txt").write_text("\n".join(lines) + "\n")
     write_paraview_fields(out, pts, cells, tissue, std_cal, samples, truth,
                           a.m0, a.log)

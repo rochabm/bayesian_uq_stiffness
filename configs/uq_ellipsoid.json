@@ -1,0 +1,71 @@
+{
+  "_comment": "Defaults of drivers.uq on the ellipsoid (Cases 1-2), as ellipsoid/uq.py",
+  "case": "fibrosis",
+  "truth_space": "P1",
+  "c_healthy": 2.0,
+  "fibrosis_factor": 3.0,
+  "num_nodes": 64,
+  "min_dist": 4.0,
+  "gamma": null,
+  "delta": null,
+  "case_priors": {
+    "linear": [
+      6.22,
+      0.00985
+    ],
+    "fibrosis": [
+      1.457,
+      0.01441
+    ]
+  },
+  "order": 2,
+  "prior_fiber_ratio": 1.0,
+  "C0": 2.0,
+  "noise_std": 0.001,
+  "data_noise": 0.01,
+  "data_noise_seed": 1234,
+  "match_noise_std": true,
+  "misfit_weight": "pointwise",
+  "load": -10.0,
+  "kappa": 100.0,
+  "load_steps": 10,
+  "newton_maxit": 50,
+  "linear_solver": "lu",
+  "data_linear_solver": "default",
+  "step_cutting": false,
+  "min_dlam": 0.0001,
+  "map_from": null,
+  "gtol": 1e-06,
+  "ftol": 1e-12,
+  "maxiter": 100,
+  "cg_maxiter": 200,
+  "cg_tol": 0.1,
+  "C_bounds": [
+    1.0,
+    16.0
+  ],
+  "C_init_range": [
+    2.0,
+    10.0
+  ],
+  "init_seed": 57,
+  "k_eig": 100,
+  "oversampling": 20,
+  "eig_seed": 0,
+  "check_eig": 5,
+  "eigvec_ids": [
+    1,
+    2,
+    4,
+    8,
+    16,
+    32
+  ],
+  "n_samples": 4,
+  "sample_seed": 99,
+  "n_qoi_samples": 0,
+  "qoi_seed": 2024,
+  "c_th": 4.0,
+  "var_block": 256,
+  "output_dir": "results/uq"
+}

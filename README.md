@@ -19,24 +19,45 @@ The stiffness is inferred as the log-stiffness m = ln C, with a Gaussian prior o
 bayesian_uq_stiffness/
 ├── README.md
 ├── paper_style.py               # common matplotlib style of all paper figures
-├── cardiac_utils.py             # measurement-point selection, F at the points, output
-├── hessian_ucq.py               # Hessian-vector product (incremental forward/adjoint)
-├── newton_cg_solver.py          # inexact Newton-CG with bounds (Eisenstat-Walker)
+├── environment.yml              # conda environment (dolfinx 0.8)
+├── drivers/
+│   ├── map.py                   # MAP estimate, ellipsoid or any patient .vtu (Steps 3, 5)
+│   └── uq.py                    # Laplace approximation, ellipsoid or any patient .vtu (Steps 4, 5)
+├── configs/                     # default options of the drivers, per geometry
+│   ├── map_ellipsoid.json, map_patient.json
+│   └── uq_ellipsoid.json, uq_patient.json
+├── cardiac_uq/                  # the shared code
+│   ├── config.py                # options with defaults from configs/*.json
+│   ├── geometry.py              # ellipsoid or patient .vtu: mesh, markers, fibres, tissue
+│   ├── hessian.py               # Hessian-vector product (incremental forward/adjoint)
+│   ├── inverse.py               # set-up of the inverse problem; synthetic data at the points
+│   ├── laplace.py               # low-rank Laplace posterior: eigensolver, variance, samples
+│   ├── lv_vtu.py                # reads an LV .vtu: boundary markers, fibres, tissue labels
+│   ├── metrics.py               # MAP error metrics and regions (sphere or tissue labels)
+│   ├── model.py                 # Holzapfel-Ogden law, residual, Newton and load stepping
+│   ├── newton_cg.py             # inexact Newton-CG with bounds (Eisenstat-Walker)
+│   ├── objective.py             # MAP objective: forward + adjoint gradient, Hessian
+│   ├── observations.py          # measurement cells, data, noise, likelihood
+│   ├── optimize.py              # L-BFGS-B and inexact Newton-CG on the objective
+│   ├── prior.py                 # BiLaplacian prior
+│   ├── stress.py                # stress post-processing (patient meshes)
+│   ├── synthetic.py             # synthetic data: forward solve, F at the measurement points
+│   ├── tables.py                # LaTeX number formats and booktabs tables
+│   ├── truth.py                 # true stiffness fields: linear, inclusion, from tissue labels
+│   ├── utils.py                 # measurement-point selection, F at the points, output
+│   └── viz.py                   # figure helpers: colour map, reading outputs, colour bars
+├── tests/                       # unit tests and the regression check (see tests/)
 ├── data/
 │   └── Patient_7_lv_tissue.vtu  # patient LV mesh with the "tissue" labels (Case 3)
 ├── priors/
 │   ├── prior_calibration.py     # calibrates (gamma, delta) of the prior -> Table 2
 │   └── plot_prior_calibration.py  # figures of the calibration           -> Fig. 1
 ├── verification/
-│   ├── taylor_test_log.py       # Taylor test of the MAP functional in m = ln C -> Fig. 2
-│   └── taylor_test.py           # the same test in the earlier parameterization in C
+│   └── taylor_test_log.py       # Taylor test of the MAP functional in m = ln C -> Fig. 2
 ├── ellipsoid/                   # Cases 1 (linear) and 2 (fibrosis), ellipsoid LV
-│   ├── forward.py                # forward problem, synthetic data
-│   ├── map_comparison.py         # MAP: L-BFGS-B vs inexact Newton-CG
-│   ├── run_noise_study.sh       # map_comparison for both cases, 0/1/3 % noise -> Table 3
+│   ├── run_noise_study.sh       # drivers.map for both cases, 0/1/3 % noise -> Table 3
 │   ├── make_latex_tables.py     # LaTeX tables from the MAP metrics  -> Table 3
 │   ├── plot_maps.py             # ground truth and MAP maps          -> Fig. 3
-│   ├── uq.py                    # Laplace approximation: MAP, eigenpairs, variance, samples
 │   ├── run_uq_study.sh          # UQ runs (64/32/16 points), then all UQ figures and tables
 │   ├── plot_uq.py               # eigenvalue spectra; truth, MAP, posterior samples -> Figs. 4, 5
 │   ├── uq_qoi.py                # regional stiffness from 1000 samples              -> Fig. 6
@@ -44,10 +65,6 @@ bayesian_uq_stiffness/
 │   ├── plot_scarce.py           # 16 measurement points                              -> Fig. 8
 │   └── table_sensors.py         # 64 / 32 / 16 points                                -> Table 4
 └── patient/                     # Case 3, patient LV (Patient 7) with segmented fibrosis
-    ├── lv_geometry.py           # reads the .vtu: boundary markers, fibres, tissue labels
-    ├── forward.py               # forward problem, synthetic data
-    ├── map_estimate.py          # MAP by inexact Newton-CG
-    ├── uq.py                    # Laplace approximation: eigenpairs, variance, samples, QoIs
     ├── run_patient.sh           # MAP and UQ runs, then all Case 3 figures and tables
     ├── plot_lv_views.py         # truth and MAP from five views            -> Fig. 9
     ├── plot_posteriors_lv_patient_v2.py  # truth, MAP, posterior samples   -> Fig. 10
@@ -56,17 +73,22 @@ bayesian_uq_stiffness/
 ```
 
 **Run every command from the repository root.** The scripts are called as
-modules (`python -m <folder>.<script>`) so that the modules at the root
-(`paper_style.py`, `cardiac_utils.py`, `hessian_ucq.py`, `newton_cg_solver.py`)
-are found, and the
+modules (`python -m <folder>.<script>`) so that `cardiac_uq/` and
+`paper_style.py` are found, and the
 ellipsoid mesh is created once in `lv_ellipsoid/` at the root, where the later
 steps also look for it.
 
 ## Requirements
 
+```bash
+conda env create -f environment.yml      # dolfinx 0.8 and everything below
+conda activate fenicsx-env-08
+```
+
 | Package | Needed for |
 |---|---|
 | numpy, scipy, matplotlib, meshio, h5py | everything |
+| pyvista | rendered 3-D heart figures |
 | [SciencePlots](https://github.com/garrettj403/SciencePlots) (optional) | paper style; without it the same look is set from plain rcParams |
 | dolfinx (**0.8**) and [cardiac-geometriesx](https://github.com/ComputationalPhysiology/cardiac-geometriesx) | ellipsoid mesh of Cases 1–2, forward and inverse problems |
 
@@ -173,7 +195,7 @@ at a base point m along a random unit direction h:
     R_hess(eps) = | J(m + eps h) - J(m) - eps <G, h> - eps^2/2 <h, H h> | = O(eps^3)
 
 The gradient and the Hessian are computed as in the MAP and UQ runs (adjoint
-gradient, `HessianOperator` from `hessian_ucq.py` plus the prior). Setup:
+gradient, `HessianOperator` from `cardiac_uq/hessian.py` plus the prior). Setup:
 ellipsoid mesh, synthetic data from the linear ground truth of Case 1 at 64
 measurement points (sigma = 1e-3), Case 1 prior, homogeneous base point
 C = 3 kPa, eps from 5e-3 to 5e-1. Every evaluation solves the forward problem
@@ -194,24 +216,42 @@ Outputs in `results/verification/` (change with `--output-dir`):
 | **`fig_taylor_log.pdf/.png`** | **Fig. 2** of the paper |
 | `taylor_remainders_log.txt` | eps, R_grad, R_hess |
 
-`verification/taylor_test.py` runs the same test in the earlier
-parameterization in C, with a regularized functional
-(`python -m verification.taylor_test`, writes `fig_taylor.pdf`); it is kept as
-an additional check.
+---
+
+## Drivers and configs
+
+`drivers/map.py` (MAP) and `drivers/uq.py` (Laplace approximation) run on the
+ellipsoid or on any LV mesh given as a `.vtu` with the cell field `tissue` (labels
+1, 2 = fibrosis). Their defaults are in `configs/<driver>_ellipsoid.json` or
+`configs/<driver>_patient.json`, chosen by `--mesh`; options on the command line win,
+and `--config FILE` uses another file. For another patient, with the Case 3 prior:
+
+```bash
+python -m drivers.map --mesh data/Patient_X.vtu --num-nodes 128 --load -3 \
+    --order 4 --gamma 2.038 --delta 0.1234 --output-dir results/patients/X/map
+python -m drivers.uq  --mesh data/Patient_X.vtu --num-nodes 128 --load -3 \
+    --order 4 --gamma 2.038 --delta 0.1234 --k-eig 1100 \
+    --map-from results/patients/X/map/tissue/m_map_newtoncg_tissue.npy \
+    --output-dir results/patients/X/uq
+```
+
+The true field is chosen with `--cases` (`tissue`, `linear`; `inclusion` is placed in
+ellipsoid coordinates). Calibrate the prior for a new mesh first (Step 1) if its
+geometry or fibrosis differs much from Patient 7.
 
 ---
 
 ## Step 3 — MAP estimation, Cases 1–2: L-BFGS-B vs inexact Newton-CG (Table 3, Fig. 3)
 
-`map_comparison.py` computes the MAP point of m = ln C with both
+`drivers/map.py --mesh ellipsoid` computes the MAP point of m = ln C with both
 optimizers, from the same initial guess (C ~ U(2, 10) kPa, seed 57), with the
 same bounds (C in [1, 16] kPa) and the same stopping criteria. The synthetic
-data are generated by `forward.py` (64 measurement
+data are generated by `cardiac_uq/synthetic.py` (64 measurement
 points, endocardial pressure 10 kPa); Gaussian noise of 0, 1 or 3 % of
 RMS(F_d − I) is added to each component of F. For noisy data the likelihood
 std equals the noise std; for clean data a fixed sigma = 1e-3 is used.
 
-`run_noise_study.sh` runs `map_comparison.py` for both cases and the three noise levels, each
+`run_noise_study.sh` runs `drivers.map` for both cases and the three noise levels, each
 case with its own prior from Step 1 (Case 1: gamma = 6.22, delta = 9.85e-3;
 Case 2: gamma = 1.457, delta = 1.441e-2), first Newton-CG and then L-BFGS-B,
 and builds the tables.
@@ -238,10 +278,10 @@ In `results/ellipsoid/noise_study/` (change with `OUT=...`):
 | **`table_paper.tex`** | **Table 3** of the paper (`table_paper_standalone.tex` compiles on its own) |
 | `tables.tex` | four detailed tables: data and noise, cost, accuracy, agreement of the two methods |
 | `<method>/noise_XXX/<case>/metrics_<case>.json` | all settings, costs and errors of one run |
-| `<method>/noise_XXX/<case>/map_comparison_<case>.xdmf/.h5` | fields (truth, initial guess, MAP, errors) for ParaView and for Fig. 3 |
+| `<method>/noise_XXX/<case>/map_<case>.xdmf/.h5` | fields (truth, initial guess, MAP, errors) for ParaView and for Fig. 3 |
 | `<method>/noise_XXX/<case>/m_map_<method>_<case>.npy` | the MAP point |
 | `<method>/noise_XXX/run_<case>.log` | console output |
-| `forward/` | files written by `forward.py` during data generation |
+| `forward/` | files written during data generation |
 
 ### Expected results (Table 3)
 
@@ -262,7 +302,7 @@ flat, so round-off changes which line-search steps are accepted. A rerun gave
 with the same MAP points and errors. Wall times and speed-ups depend on the
 machine. Both methods reach the same MAP point (max nodal |Δm| < 4 × 10⁻⁶).
 
-**Note:** `forward.py` also writes `dof_coords.csv/.vtk/.xyz` (the measurement points)
+**Note:** the drivers also write `dof_coords.csv/.vtk/.xyz` (the measurement points)
 into the folder the command is run from.
 
 ### Fig. 3 — ground truth and MAP maps
@@ -295,7 +335,7 @@ python -m ellipsoid.plot_maps --root results/ellipsoid/noise_study \
 
 ## Step 4 — Uncertainty quantification and sparse measurements, Cases 1–2 (Sections 3.2–3.3: Figs. 4–8, Table 4)
 
-`uq.py` computes the MAP point (inexact Newton-CG), the leading eigenpairs of
+`drivers/uq.py --mesh ellipsoid` computes the MAP point (inexact Newton-CG), the leading eigenpairs of
 the prior-preconditioned data-misfit Hessian (randomized double pass), the
 pointwise posterior variance of the Laplace approximation and posterior
 samples. All runs use 0 % noise and the priors of Step 1.
@@ -324,8 +364,8 @@ bash ellipsoid/run_uq_study.sh figures   # all figures and tables, from the runs
 ## Step 5 — Case 3, patient-specific LV (Section 3.4: Figs. 9–11, Table 5)
 
 Patient 7 mesh (`data/Patient_7_lv_tissue.vtu`): C = 2 kPa in healthy tissue
-and 6 kPa in the labelled fibrosis. `map_estimate.py` computes the MAP point by
-inexact Newton-CG; `uq.py` reuses it and computes the Laplace approximation
+and 6 kPa in the labelled fibrosis. `drivers/map.py --mesh <vtu>` computes the MAP
+point by inexact Newton-CG (output in `map/tissue/`); `drivers/uq.py` reuses it and computes the Laplace approximation
 (1100 eigenpairs), the posterior variance, samples and the regional stiffness.
 Both use 128 measurement points, p_endo = 3 kPa, 0 % noise and the Case 3 prior
 of Step 1 (k = 4, gamma = 2.038, delta = 0.1234).
@@ -337,8 +377,8 @@ bash patient/run_patient.sh figures   # all figures and tables, from the runs
 
 | Part | What | Output in `results/patient/` |
 |---|---|---|
-| `run` | MAP point | `map/` |
-| `run` | Laplace approximation | `uq/` |
+| `run` | MAP point | `map/tissue/` |
+| `run` | Laplace approximation | `uq/tissue/` |
 | `figures` | **Fig. 9** truth and MAP, five views | `fig_lv_views.pdf` |
 | `figures` | **Fig. 10** truth, MAP, three posterior samples | `fig_posteriors.pdf` |
 | `figures` | **Fig. 11** posterior summary | `fig_uq_panel.pdf` |

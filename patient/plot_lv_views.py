@@ -7,14 +7,14 @@ plot_maps.py / plot_uq.py). Standalone; uses paper_style.py if it is in the fold
 
 Field sources
 -------------
-  --h5 out_ex06_lv_patient/map_lv_patient.h5      (default rows: C_true, C_map)
+  --h5 results/patient/map/tissue/map_tissue.h5      (default rows: C_true, C_map)
                                          top row ground truth, bottom row MAP
   --vtu Patient_7_lv_tissue.vtu          ground truth only, from the tissue labels
                                          (2 kPa healthy, 6 kPa in tissue 1, 2;
-                                         nodal average = the P1 truth of ex06/ex07)
+                                         nodal average = the P1 truth of drivers.map/uq)
   --vtu ... --cells                      sharp cell-wise labels instead
-  --h5 out_ex07_lv_patient/uq_lv_patient.h5 --field C_map
-                                         any P1 field written by ex06/ex07
+  --h5 results/patient/uq/tissue/uq_tissue.h5 --field C_map
+                                         any P1 field written by drivers.map/uq
                                          (C_true, C_map, C_post_sample_1, m_post_std ...)
 
 Views: --n-views (default 5) cameras equally spaced around the long axis,
@@ -23,7 +23,7 @@ base at the top. The long axis and the base side are found from the mesh;
 
 Usage:
     python plot_lv_views.py --vtu Patient_7_lv_tissue.vtu
-    python plot_lv_views.py --h5 out_ex07_lv_patient/uq_lv_patient.h5 --field C_map
+    python plot_lv_views.py --h5 results/patient/uq/tissue/uq_tissue.h5 --field C_map
     python plot_lv_views.py --vtu Patient_7_lv_tissue.vtu --n-views 4 --azimuth0 30
 Writes <out>.pdf/.png  (default lv_views_<field>).
 """
@@ -37,68 +37,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import colors, cm
 
-from matplotlib.colors import LinearSegmentedColormap
-
-try:                                   # same fonts as the other paper figures, if available
-    from paper_style import apply_paper_style, save_figure
-except ImportError:
-    def apply_paper_style(use_tex=False):
-        plt.rcParams.update({"font.family": "serif",
-                             "font.serif": ["Times New Roman", "Times", "Nimbus Roman",
-                                            "TeX Gyre Termes", "DejaVu Serif"],
-                             "mathtext.fontset": "stix", "font.size": 10})
-
-    def save_figure(fig, stem):
-        for ext in ("pdf", "png"):
-            fig.savefig(f"{stem}.{ext}", dpi=300, bbox_inches="tight", pad_inches=0.03)
-        print(f"Saved: {stem}.pdf, {stem}.png")
-
-
-# ParaView "Fast" colour map (as plot_maps.py)
-_FAST = [(0.0000, (0.0564, 0.0564, 0.4700)), (0.1716, (0.2430, 0.4604, 0.8100)),
-         (0.2985, (0.3568, 0.7450, 0.9544)), (0.4321, (0.6882, 0.9300, 0.9179)),
-         (0.5000, (0.8995, 0.9446, 0.7687)), (0.5882, (0.9571, 0.8338, 0.5089)),
-         (0.7061, (0.9275, 0.6214, 0.3154)), (0.8476, (0.8000, 0.3520, 0.1600)),
-         (1.0000, (0.5900, 0.0767, 0.1195))]
-
-
-def get_cmap(name):
-    if name.lower() in ("fast", "paraview"):
-        return LinearSegmentedColormap.from_list("fast", _FAST, N=256)
-    return matplotlib.colormaps[name]
-
-
-def crop_white(img, pad=6, thr=248):
-    mask = (img < thr).any(axis=2)
-    if not mask.any():
-        return img
-    r, c = np.where(mask.any(1))[0], np.where(mask.any(0))[0]
-    return img[max(r[0] - pad, 0):r[-1] + pad + 1, max(c[0] - pad, 0):c[-1] + pad + 1]
+from cardiac_uq.viz import crop_white, get_cmap, read_case as _read_case
+from paper_style import apply_paper_style, save_figure  # noqa: F401
 
 
 def read_case(h5file, fields):
-    """(points, tets, {field: nodal values}) from a dolfinx XDMF/HDF5 file."""
-    import h5py
-
-    def first(g):
-        for key in g:
-            obj = g[key]
-            if isinstance(obj, h5py.Dataset):
-                return obj[()]
-            sub = first(obj)
-            if sub is not None:
-                return sub
-        return None
-
-    with h5py.File(h5file, "r") as f:
-        mesh = f["Mesh"][next(iter(f["Mesh"]))]
-        pts, tets = mesh["geometry"][()], mesh["topology"][()].astype(np.int64)
-        vals = {}
-        for name in fields:
-            if name not in f["Function"]:
-                raise KeyError(f"'{name}' not in {h5file}; available: {list(f['Function'].keys())}")
-            vals[name] = np.asarray(first(f["Function"][name])).reshape(-1)
-    return pts, tets, vals
+    """Mesh and fields; cell fields (e.g. tissue labels) allowed."""
+    return _read_case(h5file, fields, nodal_only=False)
 
 
 # =============================================================================
@@ -238,7 +183,7 @@ def main():
     ap.add_argument("--vtu", default=None, help="Patient .vtu with the 'tissue' cell field "
                                                 "(one row: ground truth)")
     ap.add_argument("--cells", action="store_true", help="With --vtu: sharp cell-wise labels")
-    ap.add_argument("--h5", default=None, help=".h5 written by ex06/ex07 (P1 fields)")
+    ap.add_argument("--h5", default=None, help=".h5 written by drivers.map/uq (P1 fields)")
     ap.add_argument("--fields", nargs="+", default=["C_true", "C_map"],
                     help="Fields of --h5, one row each (default: C_true C_map)")
     ap.add_argument("--row-labels", nargs="+", default=None,

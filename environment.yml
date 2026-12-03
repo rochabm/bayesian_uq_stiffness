@@ -1,0 +1,24 @@
+# Conda environment for the paper runs (dolfinx 0.8; 0.10 does not work, see README).
+#   conda env create -f environment.yml
+#   conda activate fenicsx-env-08
+# Versions marked "check" are ranges: pin them to the ones of the environment that
+# produced reference/ (conda list / pip show) before publishing.
+name: fenicsx-env-08
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.10,<3.13          # check
+  - fenics-dolfinx=0.8          # with PETSc (MUMPS included in the conda-forge builds)
+  - mpich
+  - numpy
+  - scipy
+  - matplotlib
+  - meshio
+  - h5py
+  - gmsh                        # ellipsoid mesh (cardiac-geometries)
+  - python-gmsh
+  - pyvista                     # 3-D figures
+  - pip
+  - pip:
+      - cardiac-geometries      # check: version used with dolfinx 0.8
+      - SciencePlots            # optional: paper style

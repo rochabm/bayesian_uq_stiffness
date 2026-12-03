@@ -2,7 +2,7 @@
 uq_qoi.py
 ---------
 Posterior of scalar quantities of interest from the saved Laplace approximation
-of ex07 -- NO forward solves and NO eigenproblem, only the prior is rebuilt:
+of drivers.uq -- NO forward solves and NO eigenproblem, only the prior is rebuilt:
 
     q_core     = mean stiffness in the fibrotic core
     q_healthy  = mean stiffness in the healthy tissue
@@ -10,22 +10,21 @@ of ex07 -- NO forward solves and NO eigenproblem, only the prior is rebuilt:
      --mean arithmetic:              (1/|R|) int_R C dx )
     q_ratio    = q_core / q_healthy                    (stiffness contrast)
 
-Posterior samples exactly as ex07 (same formula, same prior):
+Posterior samples exactly as drivers.uq (same formula, same prior):
     m = m_MAP + z - U diag(1 - 1/sqrt(1+lambda)) U^T H_prior z,   z ~ N(0, Gamma_prior)
 with (lambda, U) read from uq_<case>.npz. Prior samples m0 + z are drawn alongside,
 so the prior interval of each QoI is reported as well (what the data taught us).
 
-Regions as ex06/ex07: r = |x - (-5,-2,-9)|, core r <= 5 mm, healthy r >= 10 mm;
+Regions as drivers.map/uq: r = |x - (-5,-2,-9)|, core r <= 5 mm, healthy r >= 10 mm;
 integrals with the lumped mass (P1), as in the prior.
 
-Usage (same folder as ex07, needs dolfinx + the lv_ellipsoid geometry):
+Usage (repository root, needs dolfinx + the lv_ellipsoid geometry):
     python uq_qoi.py --case fibrosis --n-samples 1000
 
 Reads  <root>/<case>/uq_<case>.npz, metrics_uq_<case>.json (prior settings)
 Writes <root>/<case>/qoi_<case>.json, qoi_<case>.tex, qoi_<case>.pdf/.png
 """
 
-from mpi4py import MPI
 import argparse
 import json
 from pathlib import Path
@@ -34,16 +33,17 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import petsc4py.PETSc as PETSc
 
 import ufl
 import dolfinx.fem.petsc
 from dolfinx import fem
-import cardiac_geometries
 
 from paper_style import apply_paper_style, save_figure, COLORS
+from cardiac_uq.geometry import load_geometry
+from cardiac_uq.laplace import LowRankLaplace
+from cardiac_uq.prior import BiLaplacianPrior, fiber_aligned_theta
 
-CENTER, R0, R1 = np.array([-5.0, -2.0, -9.0]), 5.0, 10.0      # as ex03/ex06/ex07
+CENTER, R0, R1 = np.array([-5.0, -2.0, -9.0]), 5.0, 10.0      # as cardiac_uq.metrics
 QOI_LABEL = {"core": r"$\bar C_{\mathrm{core}}$ [kPa]",
              "healthy": r"$\bar C_{\mathrm{healthy}}$ [kPa]",
              "ratio": r"$\bar C_{\mathrm{core}} / \bar C_{\mathrm{healthy}}$"}
@@ -52,67 +52,12 @@ QOI_TEX = {"core": r"\bar C_{\mathrm{core}}", "healthy": r"\bar C_{\mathrm{healt
 
 
 # =============================================================================
-# BiLaplacian prior -- identical to ex07 (only what is needed here)
-# =============================================================================
-
-class BiLaplacianPrior:
-    def __init__(self, Va, gamma, delta, dx, domain, theta=None):
-        self.ndofs = Va.dofmap.index_map.size_local * Va.dofmap.index_map_bs
-        self.gamma, self.delta = float(gamma), float(delta)
-        self.beta = np.sqrt(self.gamma * self.delta) / 1.42
-        q, dq = ufl.TrialFunction(Va), ufl.TestFunction(Va)
-        ds_all = ufl.Measure("ds", domain=domain)
-        grad_q = ufl.grad(q) if theta is None else theta * ufl.grad(q)
-        R_form = (self.gamma * ufl.inner(grad_q, ufl.grad(dq)) * dx
-                  + self.delta * ufl.inner(q, dq) * dx
-                  + self.beta * ufl.inner(q, dq) * ds_all)
-        self._R = fem.petsc.assemble_matrix(fem.form(R_form))
-        self._R.assemble()
-        M = fem.petsc.assemble_matrix(fem.form(ufl.inner(q, dq) * dx))
-        M.assemble()
-        self._x = self._R.createVecRight()
-        self._b = self._R.createVecRight()
-        self._b.array[:] = 1.0
-        M.mult(self._b, self._x)
-        self.M_lump = np.maximum(self._x.array.copy(), 1e-30)
-        M.destroy()
-        self._ksp = PETSc.KSP().create(domain.comm)
-        self._ksp.setOperators(self._R)
-        self._ksp.setType("preonly")
-        self._ksp.getPC().setType("lu")
-        self._ksp.getPC().setFactorSolverType("mumps")
-        self._ksp.setUp()
-
-    def _R_mult(self, v):
-        self._b.array[:] = v
-        self._R.mult(self._b, self._x)
-        return self._x.array.copy()
-
-    def _R_solve(self, v):
-        self._b.array[:] = v
-        self._ksp.solve(self._b, self._x)
-        return self._x.array.copy()
-
-    def mult(self, v):
-        return self._R_mult(self._R_mult(v) / self.M_lump)
-
-    def sample(self, rng):
-        return self._R_solve(np.sqrt(self.M_lump) * rng.standard_normal(self.ndofs))
-
-
-# =============================================================================
 # sampling and QoIs (pure numpy given a prior object)
 # =============================================================================
 
 def draw(prior, U, lam, m_map, m0, n_samples, rng):
-    """Prior and posterior samples of m (rows), same z for both (as ex07)."""
-    dp = 1.0 - 1.0 / np.sqrt(1.0 + lam)
-    prior_s, post_s = [], []
-    for _ in range(n_samples):
-        z = prior.sample(rng)
-        prior_s.append(m0 + z)
-        post_s.append(m_map + z - U @ (dp * (U.T @ prior.mult(z))))
-    return np.array(prior_s), np.array(post_s)
+    """Prior and posterior samples of m (rows), same z for both (as drivers.uq)."""
+    return LowRankLaplace(prior, m_map, lam, U).draw(rng, n_samples, m0)
 
 
 def qois(m, w, core, healthy, kind="geometric"):
@@ -170,7 +115,7 @@ def plot_hist(q_post, q_true, q_map, out):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--root", default="out_ex07")
+    ap.add_argument("--root", default="results/ellipsoid/uq")
     ap.add_argument("--case", default="fibrosis", choices=["fibrosis", "linear"])
     ap.add_argument("--n-samples", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=2024)
@@ -191,21 +136,12 @@ def main():
         print(f"  WARNING: lambda_k = {lam[-1]:.2f} > 0.1 -- spectrum truncated early; "
               "posterior spread will be overestimated (conservative).")
 
-    # ---- geometry and prior exactly as ex07 ---------------------------------
-    try:                                   # newer cardiac_geometries: (comm, folder)
-        geo = cardiac_geometries.geometry.Geometry.from_folder(MPI.COMM_WORLD, Path(a.geometry))
-    except Exception:                      # same fallback as ex07 (regenerates the mesh)
-        geo = cardiac_geometries.mesh.lv_ellipsoid(
-            outdir=Path(a.geometry), create_fibers=True, fiber_space="DG_0",
-            psize_ref=3, r_short_epi=10, fiber_angle_endo=40.0, fiber_angle_epi=-50.0)
+    # ---- geometry and prior exactly as drivers.uq ---------------------------------
+    geo = load_geometry("ellipsoid", geodir=a.geometry)
     domain = geo.mesh
     Va = fem.functionspace(domain, ("Lagrange", 1))
     dx = ufl.Measure("dx", domain=domain, metadata={"quadrature_degree": 4})
-    theta = None
-    fr = float(s.get("prior_fiber_ratio", 1.0))
-    if fr != 1.0:
-        f0n = geo.f0 / ufl.sqrt(ufl.inner(geo.f0, geo.f0))
-        theta = ufl.Identity(domain.geometry.dim) + (fr ** 2 - 1.0) * ufl.outer(f0n, f0n)
+    theta = fiber_aligned_theta(geo.f0, float(s.get("prior_fiber_ratio", 1.0)))
     prior = BiLaplacianPrior(Va, s["gamma"], s["delta"], dx, domain, theta=theta)
     if prior.ndofs != len(m_map):
         raise RuntimeError(f"mesh has {prior.ndofs} dofs, npz has {len(m_map)}")
@@ -216,7 +152,7 @@ def main():
     err = np.abs(G - np.eye(kc)).max()
     print(f"  check U^T H_prior U = I (first {kc}): max error {err:.2e}")
     if err > 1e-6:
-        raise RuntimeError("rebuilt prior does not match the one used in ex07 "
+        raise RuntimeError("rebuilt prior does not match the one used in drivers.uq "
                            "(different mesh, gamma/delta or fiber ratio?)")
 
     # ---- samples and QoIs ---------------------------------------------------
@@ -234,7 +170,7 @@ def main():
     q_post, q_prior = qois(m_po, w, core, healthy, a.mean), qois(m_pr, w, core, healthy, a.mean)
     print(f"  regional mean of C: {a.mean}")
 
-    # sanity: sample variance of m vs. the Laplace pointwise variance saved by ex07
+    # sanity: sample variance of m vs. the Laplace pointwise variance saved by drivers.uq
     rel = np.median(np.abs(m_po.var(0, ddof=1) / dat["post_var"] - 1.0))
     print(f"  sample vs. Laplace pointwise variance: median rel. diff {rel:.3f} "
           f"(~{np.sqrt(2.0 / a.n_samples):.3f} expected from {a.n_samples} samples)")

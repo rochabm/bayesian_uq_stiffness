@@ -1,17 +1,17 @@
 """
-Preprocessing of the patient-specific LV mesh (Patient_7_lv_tissue.vtu).
+Preprocessing of a patient-specific LV mesh (.vtu, e.g. Patient_7_lv_tissue.vtu).
 
 Pure numpy / scipy / meshio -- no dolfinx needed, so it can be checked on
-its own. The dolfinx part is in ex03_lv_vtu_forward.py.
+its own. The dolfinx part is cardiac_uq.geometry.load_vtu_geometry.
 
-The .vtu only has tetrahedra + the cell field "tissue":
+The .vtu only needs tetrahedra + the cell field "tissue":
     0 -> healthy tissue
     1 -> fibrosis
     2 -> fibrosis (border zone, also treated as fibrosis)
 
 Everything else is built here:
 
-1. Boundary markers (same ids as ex03 / cardiac_geometries):
+1. Boundary markers (same ids as cardiac_geometries):
        5 = BASE  (flat cut plane)
        6 = ENDO
        7 = EPI
@@ -28,7 +28,7 @@ Everything else is built here:
        alpha(phi) = alpha_endo + (alpha_epi - alpha_endo) * phi
        f0 = cos(alpha) e_c + sin(alpha) e_l
        s0 = e_t ,  n0 = f0 x s0
-   Default angles are those of ex03 (+40 endo, -50 epi).
+   Default angles are those of the ellipsoid (+40 endo, -50 epi).
    Alternatively the fibres can be copied (nearest cell) from the
    biventricular Patient_7_UVC.vtu (fields f_0, s_0, n_0).
 """

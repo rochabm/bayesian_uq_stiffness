@@ -2,14 +2,14 @@
 # =============================================================================
 # run_noise_study.sh -- MAP noise study for Cases 1-2 (Table 3, Fig. 3)
 #
-# ex06_map_comparison for
+# drivers.map (ellipsoid) for
 #   cases   : linear (Case 1), fibrosis (Case 2), each with its own prior
 #   noise   : 0 %, 1 %, 3 % of RMS(Fd - I)   (likelihood std = data-noise std;
 #             for 0 % a fixed sigma = 1e-3)
 #   methods : Newton-CG first (all levels and cases), then L-BFGS-B
 # then builds the LaTeX tables with make_latex_tables.
 #
-# Run from the repository root (dolfinx 0.8). Extra arguments go to ex06, e.g.
+# Run from the repository root (dolfinx 0.8). Extra arguments go to drivers.map, e.g.
 #   bash ellipsoid/run_noise_study.sh --gtol 1e-6 --ftol 1e-12 --maxiter 1000
 #
 # Output: $OUT/<method>/noise_XXX/<case>/   (default OUT=results/ellipsoid/noise_study)
@@ -38,13 +38,13 @@ prior_for() {
 }
 
 mkdir -p "$OUT"
-export OUTPUT_DIR="$OUT/forward"   # files written by ex03 during data generation
+export OUTPUT_DIR="$OUT/forward"   # files written during data generation
 echo "Noise study -> $OUT"
 echo "  phases : $PHASES"
 echo "  cases  : $CASES"
 echo "  prior linear   : $PRIOR_LINEAR"
 echo "  prior fibrosis : $PRIOR_FIBROSIS"
-echo "  extra ex06 args: $*"
+echo "  extra drivers.map args: $*"
 
 for method in $PHASES; do
     echo
@@ -63,7 +63,7 @@ for method in $PHASES; do
             echo "======================================================================"
             start=$(date +%s)
             # shellcheck disable=SC2086   (prior is intentionally word-split)
-            "$PYTHON" -u -m ellipsoid.map_comparison \
+            "$PYTHON" -u -m drivers.map --mesh ellipsoid \
                 --methods "$method" \
                 --cases "$case" \
                 $prior \

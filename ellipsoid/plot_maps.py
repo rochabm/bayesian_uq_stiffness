@@ -10,8 +10,8 @@ Each row uses ONE colour scale (the range of its ground truth), so the MAPs
 are directly comparable with the truth. Same camera for all panels.
 Optional second figure (--errors): |C_MAP - C_true| with one scale per row.
 
-Reads the .h5 files written by ex06 (no dolfinx needed):
-    <root>/<method>/noise_XXX/<case>/map_comparison_<case>.h5
+Reads the .h5 files written by drivers.map (no dolfinx needed):
+    <root>/<method>/noise_XXX/<case>/map_<case>.h5
 Both methods give the same MAP, so Newton-CG is used by default.
 
 Each heart is rendered as an image (PyVista off-screen if available, otherwise
@@ -19,36 +19,22 @@ matplotlib 3D); the figure itself (layout, Times fonts, colour bars) is built
 with matplotlib, so text and colour bars are publication-style.
 
 Usage:
-    python plot_maps.py --root out_final
-    python plot_maps.py --root out_final --clim-from-uq out_ex07   # same colours as plot_uq.py
-    python plot_maps.py --root out_final --errors --out maps.pdf
-    python plot_maps.py --root out_final --backend matplotlib
+    python plot_maps.py --root results/ellipsoid/noise_study
+    python plot_maps.py --root results/ellipsoid/noise_study --clim-from-uq results/ellipsoid/uq   # same colours as plot_uq.py
+    python plot_maps.py --root results/ellipsoid/noise_study --errors --out maps.pdf
+    python plot_maps.py --root results/ellipsoid/noise_study --backend matplotlib
 """
 
 import argparse
 from pathlib import Path
 
-import h5py
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import colors, cm
-from matplotlib.colors import LinearSegmentedColormap
 
-# ParaView's default colour map "Fast" (K. Moreland; default since ParaView 5.11),
-# control points from ParaView's ColorMaps.json preset
-_FAST = [
-    (0.0000, (0.0564, 0.0564, 0.4700)),
-    (0.1716, (0.2430, 0.4604, 0.8100)),
-    (0.2985, (0.3568, 0.7450, 0.9544)),
-    (0.4321, (0.6882, 0.9300, 0.9179)),
-    (0.5000, (0.8995, 0.9446, 0.7687)),
-    (0.5882, (0.9571, 0.8338, 0.5089)),
-    (0.7061, (0.9275, 0.6214, 0.3154)),
-    (0.8476, (0.8000, 0.3520, 0.1600)),
-    (1.0000, (0.5900, 0.0767, 0.1195)),
-]
+from cardiac_uq.viz import boundary_faces, crop_white, get_cmap, read_case  # noqa: F401
 
 CASES = ["linear", "fibrosis"]
 CASE_LABEL = {"linear": "Case 1 (linear)", "fibrosis": "Case 2 (fibrosis)"}
@@ -64,56 +50,9 @@ plt.rcParams.update({
 })
 
 
-def get_cmap(name):
-    """'fast' (ParaView default) or any matplotlib colormap name."""
-    if name.lower() in ("fast", "paraview"):
-        return LinearSegmentedColormap.from_list("fast", _FAST, N=256)
-    return matplotlib.colormaps[name]
-
-
 # =============================================================================
 # reading (dolfinx XDMF/HDF5 layout)
 # =============================================================================
-
-def _first_dataset(group):
-    """First dataset inside an h5 group (dolfinx stores /Function/<name>/<time>)."""
-    for key in group:
-        obj = group[key]
-        if isinstance(obj, h5py.Dataset):
-            return obj[()]
-        sub = _first_dataset(obj)
-        if sub is not None:
-            return sub
-    return None
-
-
-def read_case(h5file, fields):
-    """Return (points, tets, {field: nodal values}) from an ex06 .h5 file."""
-    with h5py.File(h5file, "r") as f:
-        mesh_grp = f["Mesh"][next(iter(f["Mesh"]))]          # /Mesh/<mesh name>
-        pts = mesh_grp["geometry"][()]
-        tets = mesh_grp["topology"][()].astype(np.int64)
-        vals = {}
-        for name in fields:
-            if name not in f["Function"]:
-                raise KeyError(f"field '{name}' not in {h5file}; available: "
-                               f"{list(f['Function'].keys())}")
-            v = np.asarray(_first_dataset(f["Function"][name])).reshape(-1)
-            if v.size != pts.shape[0]:
-                raise ValueError(f"{name}: {v.size} values but {pts.shape[0]} nodes "
-                                 "(expected a P1 field on the mesh nodes)")
-            vals[name] = v
-    return pts, tets, vals
-
-
-def boundary_faces(tets):
-    """Triangles that belong to exactly one tetrahedron (the outer surface)."""
-    faces = np.vstack([tets[:, [0, 1, 2]], tets[:, [0, 1, 3]],
-                       tets[:, [0, 2, 3]], tets[:, [1, 2, 3]]])
-    key = np.sort(faces, axis=1)
-    _, idx, counts = np.unique(key, axis=0, return_index=True, return_counts=True)
-    return faces[idx[counts == 1]]
-
 
 def collect(root, method):
     """{case: {"pts","tets","true", "maps": [(label, values), ...]}}"""
@@ -121,7 +60,7 @@ def collect(root, method):
     for case in CASES:
         maps, true, mesh = [], None, None
         for folder, label in LEVELS:
-            h5 = Path(root) / method / folder / case / f"map_comparison_{case}.h5"
+            h5 = Path(root) / method / folder / case / f"map_{case}.h5"
             if not h5.exists():
                 print(f"  missing: {h5}")
                 continue
@@ -189,17 +128,6 @@ class MatplotlibPanels:
         img = np.asarray(fig.canvas.buffer_rgba())[..., :3].copy()
         plt.close(fig)
         return img
-
-
-def crop_white(img, pad=6, thr=248):
-    """Remove the white margin around a rendered heart."""
-    mask = (img < thr).any(axis=2)
-    if not mask.any():
-        return img
-    r, c = np.where(mask.any(1))[0], np.where(mask.any(0))[0]
-    r0, r1 = max(r[0] - pad, 0), min(r[-1] + pad + 1, img.shape[0])
-    c0, c1 = max(c[0] - pad, 0), min(c[-1] + pad + 1, img.shape[1])
-    return img[r0:r1, c0:c1]
 
 
 # =============================================================================
@@ -298,7 +226,7 @@ def main():
     ap.add_argument("--dpi", type=int, default=300)
     ap.add_argument("--backend", choices=["auto", "pyvista", "matplotlib"], default="auto")
     ap.add_argument("--clim-from-uq", default=None, metavar="UQ_ROOT",
-                    help="Use the colour range of plot_uq.py's sample figure (e.g. out_ex07)")
+                    help="Use the colour range of plot_uq.py's sample figure (e.g. results/ellipsoid/uq)")
     ap.add_argument("--n-samples", type=int, default=4,
                     help="Samples shown in the plot_uq figure (for --clim-from-uq)")
     ap.add_argument("--clim-linear", type=float, nargs=2, default=None)

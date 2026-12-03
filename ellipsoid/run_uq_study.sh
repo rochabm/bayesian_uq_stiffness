@@ -7,7 +7,7 @@
 #   bash ellipsoid/run_uq_study.sh figures   # all figures and tables, from the runs
 #   bash ellipsoid/run_uq_study.sh all       # both
 #
-# run:      UQ (uq.py), 0 % noise
+# run:      UQ (drivers.uq), 0 % noise
 #             64 points, Case 1 and Case 2        -> results/ellipsoid/uq
 #             32 points, Case 2                   -> results/ellipsoid/uq_s32
 #             16 points, Case 2                   -> results/ellipsoid/uq_s16
@@ -31,7 +31,7 @@ COMMON="--data-noise 0"          # 0 % noise; likelihood std 1e-3 (as Step 3 at 
 
 run_uq() {   # run_uq <case> <num_nodes> <k_eig> <output_dir>
   mkdir -p "$4"
-  "$PYTHON" -u -m ellipsoid.uq --case "$1" --num-nodes "$2" --k-eig "$3" $COMMON \
+  "$PYTHON" -u -m drivers.uq --mesh ellipsoid --case "$1" --num-nodes "$2" --k-eig "$3" $COMMON \
       --output-dir "$4" 2>&1 | tee "$4/run_$1.log"
 }
 

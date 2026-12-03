@@ -1,11 +1,9 @@
-"""
-cardiac_utils.py
-----------------
-Shared utilities for cardiac mechanics simulations.
+"""Measurement points and simple outputs.
 
-Used by:
-    ex03_ventricle_discrete.py  — forward problem
-    ex04_ventricle_inverse_discrete_var.py  — inverse problem
+    select_distributed_nodes(coords, N, min_dist, seed)   farthest-point sampling
+    compute_Fh(mesh, u, nodes)                            F = I + grad u at the points
+    save_results_xdmf(domain, fields, filename)
+    save_selected_nodes(coords, nodes)                    dof_coords.csv/.vtk/.xyz
 """
 
 import numpy as np
@@ -144,50 +142,6 @@ def compute_Fh(mesh, uu, selected_dofs):
         Fh[j] = I + grad_u
 
     return Fh
-
-
-# =============================================================================
-# error statistics
-# =============================================================================
-
-def print_F_error_statistics(Fh, Fd):
-    """
-    Prints global and per-component error statistics
-    between estimated and reference deformation gradients.
-
-    Parameters
-    ----------
-    Fh : np.ndarray, shape (Npoints, 3, 3) — estimated F
-    Fd : np.ndarray, shape (Npoints, 3, 3) — reference F
-    """
-    erro   = Fh - Fd
-    labels = [["F11", "F12", "F13"],
-              ["F21", "F22", "F23"],
-              ["F31", "F32", "F33"]]
-
-    abs_err = np.abs(erro)
-    rel_err = abs_err / (np.abs(Fd) + 1e-12)
-
-    print()
-    print("=== global error statistics ===")
-    print(f"  max  abs error : {abs_err.max():.4e}")
-    print(f"  mean abs error : {abs_err.mean():.4e}")
-    print(f"  max  rel error : {rel_err.max():.4e}")
-    print(f"  mean rel error : {rel_err.mean():.4e}")
-    print(f"  Frobenius norm : {np.linalg.norm(erro):.4e}")
-
-    print()
-    print("=== per-component error statistics ===")
-    print(f"  {'comp':<6} {'max abs':>10} {'mean abs':>10} {'max rel':>10} {'mean rel':>10}")
-    print(f"  {'-'*46}")
-
-    for i in range(3):
-        for j in range(3):
-            comp  = erro[:, i, j]
-            ref   = Fd[:, i, j]
-            abs_c = np.abs(comp)
-            rel_c = abs_c / (np.abs(ref) + 1e-12)
-            print(f"  {labels[i][j]:<6} {abs_c.max():>10.4e} {abs_c.mean():>10.4e} {rel_c.max():>10.4e} {rel_c.mean():>10.4e}")
 
 
 # =============================================================================

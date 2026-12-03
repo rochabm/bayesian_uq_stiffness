@@ -1,8 +1,8 @@
 """
 uq_regions.py
 -------------
-Regional uncertainty summary for Case 2 (fibrosis), from the ex07 output
-(no dolfinx, no rerun). Same regions as ex06/ex07 (fibrosis geometry of ex03):
+Regional uncertainty summary for Case 2 (fibrosis), from the drivers.uq output
+(no dolfinx, no rerun). Same regions as drivers.map/uq (Case 2 inclusion):
     core        r <= 5 mm      transition 5 < r < 10 mm      healthy r >= 10 mm
     r = distance to (-5, -2, -9)
 
@@ -18,7 +18,7 @@ Regional uncertainty summary for Case 2 (fibrosis), from the ex07 output
 
 Usage:
     python uq_regions.py                      # fibrosis, C_th = 4 kPa
-    python uq_regions.py --c-th 3.5 --root out_ex07
+    python uq_regions.py --c-th 3.5 --root results/ellipsoid/uq
 
 Reads  <root>/<case>/uq_<case>.h5
 Writes <root>/<case>/table_regions_<case>.tex, regions_<case>.json,
@@ -36,10 +36,12 @@ import matplotlib.pyplot as plt
 from matplotlib import colors, cm
 from scipy.special import ndtr
 
-from ellipsoid.plot_maps import read_case, PyVistaPanels, MatplotlibPanels, crop_white, get_cmap, uq_clim
+from cardiac_uq.tables import booktabs
+from cardiac_uq.viz import crop_white, get_cmap, read_case
+from ellipsoid.plot_maps import PyVistaPanels, MatplotlibPanels, uq_clim
 from paper_style import apply_paper_style, save_figure
 
-CENTER, R0, R1 = np.array([-5.0, -2.0, -9.0]), 5.0, 10.0      # as ex03/ex06/ex07
+CENTER, R0, R1 = np.array([-5.0, -2.0, -9.0]), 5.0, 10.0      # as cardiac_uq.metrics
 REGION_LABEL = {"core": "Core", "transition": "Transition", "healthy": "Healthy",
                 "all": "Whole LV"}
 
@@ -95,36 +97,25 @@ def latex_table(stats, case, noise_txt):
         rows.append(f"{REGION_LABEL[name]:<11s} & ${100 * s['C_rel_L2']:.2f}$ & "
                     f"${s['post_std']:.3f}$ & ${s['var_reduction']:.3f}$ & "
                     f"${100 * s['coverage95']:.1f}$ \\\\")
-    body = "\n".join(rows)
-    return rf"""% Regional uncertainty, {case} -- requires \usepackage{{booktabs}}
-\begin{{table}}[htbp]
-\centering
-\caption{{Regional summary of the Laplace approximation for Case~2 (fibrosis){noise_txt}:
-relative $L^2$ error of $C_{{\mathrm{{MAP}}}}$, mean posterior standard deviation of $m=\log C$,
-mean variance reduction $1-\sigma_{{\mathrm{{post}}}}^2/\sigma_{{\mathrm{{prior}}}}^2$, and fraction of the
-region where the truth lies inside the pointwise 95\% credible interval (volume-weighted).}}
-\label{{tab:uq_regions}}
-\begin{{tabular}}{{lcccc}}
-\toprule
-Region & $e_C^{{L^2}}$ [\%] & $\bar\sigma_{{\mathrm{{post}}}}$ & Var.\ red. & Coverage [\%] \\
-\midrule
-{body}
-\bottomrule
-\end{{tabular}}
-\end{{table}}
-"""
+    caption = (f"Regional summary of the Laplace approximation for Case~2 (fibrosis){noise_txt}:\n"
+               "relative $L^2$ error of $C_{\\mathrm{MAP}}$, mean posterior standard deviation of $m=\\log C$,\n"
+               "mean variance reduction $1-\\sigma_{\\mathrm{post}}^2/\\sigma_{\\mathrm{prior}}^2$, and fraction of the\n"
+               "region where the truth lies inside the pointwise 95\\% credible interval (volume-weighted).")
+    return booktabs("lcccc", rows, caption=caption, label="tab:uq_regions",
+                    header=r"Region & $e_C^{L^2}$ [\%] & $\bar\sigma_{\mathrm{post}}$ & Var.\ red. & Coverage [\%]",
+                    comment=f"Regional uncertainty, {case} -- requires \\usepackage{{booktabs}}")
 
 
 def sensor_coords(pts, n_sensors, sensor_file=None):
-    """Sensor positions: from a file (N x 3, .npy/.txt) or by repeating the ex07
+    """Sensor positions: from a file (N x 3, .npy/.txt) or by repeating the drivers.uq
     selection (farthest-point sampling on the mesh nodes, seed 42)."""
     if sensor_file:
         xs = np.load(sensor_file) if str(sensor_file).endswith(".npy") else np.loadtxt(sensor_file)
         return np.asarray(xs, float).reshape(-1, 3)
     try:
-        from cardiac_utils import select_distributed_nodes
+        from cardiac_uq.utils import select_distributed_nodes
     except ImportError:
-        print("  cardiac_utils not found -- sensors not shown (use --sensor-file)")
+        print("  cardiac_uq.utils not found -- sensors not shown (use --sensor-file)")
         return None
     idx, _ = select_distributed_nodes(pts, N=n_sensors, seed=42)
     return pts[np.asarray(idx, int)]
@@ -210,7 +201,7 @@ def plot_prob(pts, tets, v, prob, c_th, cmap, view, zoom, backend, out,
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--root", default="out_ex07")
+    ap.add_argument("--root", default="results/ellipsoid/uq")
     ap.add_argument("--case", default="fibrosis", choices=["fibrosis", "linear"])
     ap.add_argument("--c-th", type=float, default=4.0,
                     help="Stiffness threshold for P(C > C_th) in kPa (default 4)")
@@ -227,7 +218,7 @@ def main():
     ap.add_argument("--no-sensors", action="store_true", help="Do not draw the sensors")
     ap.add_argument("--vr-clim", type=float, nargs=2, default=None,
                     help="Variance-reduction colour range, e.g. 0 1 (default: min/max)")
-    ap.add_argument("--num-nodes", type=int, default=64, help="Number of sensors (as ex07)")
+    ap.add_argument("--num-nodes", type=int, default=64, help="Number of sensors (as drivers.uq)")
     ap.add_argument("--sensor-file", default=None,
                     help="Sensor coordinates (N x 3, .npy/.txt) instead of re-selecting")
     ap.add_argument("--clim", type=float, nargs=2, default=None,

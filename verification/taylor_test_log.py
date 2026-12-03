@@ -3,14 +3,14 @@ taylor_test_log.py
 ------------------
 Taylor remainder test of the gradient and the Hessian of the MAP functional
 in the log-stiffness m = ln C, i.e. the functional actually minimized for the
-results (ex06/ex07):
+results (drivers.map/uq):
 
     J(m) = Phi(m) + 0.5 (m - m0)^T H_prior (m - m0)
     Phi(m) = 1/(2 sigma^2) sum_j || F_j(u(m)) - Fd_j ||_F^2      (measurement points j)
     W = exp(m)/2 (exp(Q) - 1) + kappa (J ln J - J + 1)
 
-    gradient : adjoint of Phi + H_prior (m - m0)                   (as ex06)
-    Hessian  : HessianOperator (hessian_ucq.py) on Phi + H_prior   (as ex06/ex07)
+    gradient : adjoint of Phi + H_prior (m - m0)                   (as drivers.map)
+    Hessian  : HessianOperator (cardiac_uq/hessian.py) on Phi + H_prior   (as drivers.map/uq)
 
     R_grad(eps) = |J(m + eps h) - J(m) - eps g^T h|                  O(eps^2)
     R_hess(eps) = |J(m + eps h) - J(m) - eps g^T h - eps^2/2 h^T H h|  O(eps^3)
@@ -20,8 +20,6 @@ Case 1, Case 1 prior (gamma = 6.22, delta = 9.85e-3, m0 = ln 2), base point
 m = ln 3 (C = 3 kPa), random unit direction h. Every evaluation solves the
 forward problem from zero displacement with the same load steps, a Newton
 tolerance of 1e-12 and a direct solver (MUMPS).
-
-taylor_test.py does the same test for the earlier parameterization in C.
 
 Usage (from the repository root, dolfinx 0.8):
     python -m verification.taylor_test_log
@@ -42,13 +40,15 @@ from mpi4py import MPI
 import ufl
 import dolfinx
 import dolfinx.fem.petsc  # noqa: F401  (makes fem.petsc available)
-from dolfinx import fem, default_scalar_type
-from dolfinx.fem.petsc import NonlinearProblem, LinearProblem
-from dolfinx.nls.petsc import NewtonSolver
-import cardiac_geometries
+from dolfinx import fem
 
-from cardiac_utils import select_distributed_nodes
-from hessian_ucq import HessianOperator
+from cardiac_uq.utils import select_distributed_nodes
+from cardiac_uq.geometry import fixed_base_bc, load_geometry
+from cardiac_uq.model import PassiveFilling, newton_solver, solve_load_path
+from cardiac_uq.truth import true_stiffness
+from cardiac_uq.objective import MAPObjective
+from cardiac_uq.observations import PointObservations
+from cardiac_uq.prior import BiLaplacianPrior
 from paper_style import apply_paper_style, save_figure, COLORS, FIG_SINGLE
 
 if MPI.COMM_WORLD.size > 1:
@@ -81,180 +81,67 @@ def _interp_pts(space):
 # geometry, spaces, BCs
 # =============================================================================
 
-geodir = Path("lv_ellipsoid")
-try:
-    geo = cardiac_geometries.geometry.Geometry.from_folder(geodir)
-except Exception:
-    geo = cardiac_geometries.mesh.lv_ellipsoid(
-        outdir=geodir, create_fibers=True, fiber_space="DG_0",
-        psize_ref=3, r_short_epi=10, fiber_angle_endo=40.0, fiber_angle_epi=-50.0)
+geo = load_geometry("ellipsoid")
 
 domain = geo.mesh
 dim = domain.geometry.dim
 facet_tags = geo.ffun
 V = fem.functionspace(domain, ("Lagrange", 1, (dim,)))
 Va = fem.functionspace(domain, ("Lagrange", 1))
-TT = fem.functionspace(domain, ("DG", 0, (dim, dim)))
-W0 = fem.functionspace(domain, ("DG", 0))
-du, v = ufl.TrialFunction(V), ufl.TestFunction(V)
 uh = fem.Function(V)
-base_dofs = fem.locate_dofs_topological(V, facet_tags.dim, facet_tags.find(5))
-bcs = [fem.dirichletbc(np.zeros(dim, dtype=default_scalar_type), base_dofs, V)]
+bcs = fixed_base_bc(V, geo)
 
 # =============================================================================
-# forward model in m = ln C (as ex06)
+# forward model in m = ln C (as drivers.map)
 # =============================================================================
 
 m_fun = fem.Function(Va, name="m")
-I = ufl.variable(ufl.Identity(dim))
-F = ufl.variable(I + ufl.grad(uh))
-J = ufl.variable(ufl.det(F))
-e1, e2, e3 = geo.f0, geo.s0, geo.n0
-bf, bt, bfs = default_scalar_type(6.6), default_scalar_type(4.0), default_scalar_type(2.6)
-kappa = fem.Constant(domain, 1e2)
-Es = 0.5 * (J ** (-2 / 3) * F.T * F - I)
-E = [[ufl.inner(Es * a, b) for b in (e1, e2, e3)] for a in (e1, e2, e3)]
-Q = (bf * E[0][0] ** 2
-     + bt * (E[1][1] ** 2 + E[2][2] ** 2 + E[1][2] ** 2 + E[2][1] ** 2)
-     + bfs * (E[0][1] ** 2 + E[1][0] ** 2 + E[0][2] ** 2 + E[2][0] ** 2))
-strain_energy = ufl.exp(m_fun) / 2.0 * (ufl.exp(Q) - 1) + kappa * (J * ufl.ln(J) - J + 1)
-P = ufl.diff(strain_energy, F)
-p_endo = fem.Constant(domain, 0.0)
-metadata = {"quadrature_degree": 4}
-ds = ufl.Measure("ds", domain=domain, subdomain_data=facet_tags, metadata=metadata)
-dx = ufl.Measure("dx", domain=domain, metadata=metadata)
-N_fac = ufl.FacetNormal(domain)
-Fun = (ufl.inner(P, ufl.grad(v)) * dx
-       - p_endo * ufl.inner(v, J * ufl.transpose(ufl.inv(F)) * N_fac) * ds(6))
+model = PassiveFilling(uh, (geo.f0, geo.s0, geo.n0), ufl.exp(m_fun), 1e2, facet_tags, geo.endo_marker)
+F, dx, Fun = model.F, model.dx, model.residual
+
+
+def solve_nl_prob(u_func):
+    """Forward solve from the current u, same load steps every time."""
+    solver = newton_solver(Fun, u_func, bcs, atol=args.newton_tol, rtol=args.newton_tol,
+                           max_it=50, linear_solver="mumps")
+    solve_load_path(solver, u_func, model.p_endo, args.load, args.load_steps)
 
 
 def solve_fwd(m_arr):
-    """Forward solve from zero displacement, same load steps every time."""
+    """Forward solve at m from zero displacement."""
     m_fun.x.array[:] = m_arr
     m_fun.x.scatter_forward()
     uh.x.array[:] = 0.0
     uh.x.scatter_forward()
-    solver = NewtonSolver(domain.comm, NonlinearProblem(Fun, uh, bcs))
-    solver.atol = args.newton_tol
-    solver.rtol = args.newton_tol
-    solver.max_it = 50
-    ksp = solver.krylov_solver
-    ksp.setType("preonly")
-    ksp.getPC().setType("lu")
-    ksp.getPC().setFactorSolverType("mumps")
-    for load in np.linspace(args.load / args.load_steps, args.load, args.load_steps):
-        p_endo.value = load
-        n_it, conv = solver.solve(uh)
-        if not conv:
-            raise RuntimeError(f"Newton did not converge at load {load}")
+    solve_nl_prob(uh)
     return uh.x.array.copy()
 
 
 # =============================================================================
-# measurement points and likelihood (pointwise sum over the points, as ex06)
+# measurement points and likelihood (pointwise sum over the points, as drivers.map)
 # =============================================================================
 
 selected_dofs, _ = select_distributed_nodes(domain.geometry.x, N=args.num_nodes, seed=42)
-node_to_cells = {}
-for cell_id in range(domain.topology.index_map(domain.topology.dim).size_local):
-    for node in domain.geometry.dofmap[cell_id]:
-        node_to_cells.setdefault(int(node), []).append(cell_id)
-sensor_cells = [node_to_cells[int(d)][0] for d in selected_dofs]
-if len(set(sensor_cells)) != len(sensor_cells):
-    raise RuntimeError("some measurement points share a cell; reduce --num-nodes.")
-
-cell_vol = fem.Function(W0)
-fem.assemble_vector(cell_vol.x.array, fem.form(ufl.TestFunction(W0) * dx))
-sensor_weight = fem.Function(W0)          # 1/|K_j| on the sensor cells -> sum over j
-for cell in sensor_cells:
-    c = W0.dofmap.cell_dofs(cell)
-    sensor_weight.x.array[c] = 1.0 / cell_vol.x.array[c]
-sensor_weight.x.scatter_forward()
-
-Fd_func = fem.Function(TT, name="Fd")
-noise_prec = fem.Constant(domain, 1.0 / args.noise_std ** 2)
-Phi = 0.5 * noise_prec * sensor_weight * ufl.inner(F - Fd_func, F - Fd_func) * dx
-Phi_c = fem.form(Phi)
+obs = PointObservations(domain, selected_dofs, dx, noise_std=args.noise_std, name="Fd")
+Phi = obs.misfit(F)
 
 # synthetic data: F of the forward solution for the Case 1 truth, in the sensor cells
-xx = Va.tabulate_dof_coordinates()[:, 0]
-C_true = 2.0 + (xx - xx.min()) / (xx.max() - xx.min())           # Case 1 (linear)
+C_true = true_stiffness(geo, "linear").x.array                   # Case 1 (linear)
 solve_fwd(np.log(C_true))
-F_all = fem.Function(TT)
-F_all.interpolate(fem.Expression(ufl.Identity(dim) + ufl.grad(uh), _interp_pts(TT)))
-bs = TT.dofmap.bs
-Fd_func.x.array[:] = 0.0
-for cell in sensor_cells:
-    b = TT.dofmap.cell_dofs(cell)[0]
-    Fd_func.x.array[b * bs:(b + 1) * bs] = F_all.x.array[b * bs:(b + 1) * bs]
-Fd_func.x.scatter_forward()
+F_all = fem.Function(obs.TT)
+F_all.interpolate(fem.Expression(ufl.Identity(dim) + ufl.grad(uh), _interp_pts(obs.TT)))
+obs.set_data_from_field(F_all)
 
-# =============================================================================
-# BiLaplacian prior on m (as ex06)
-# =============================================================================
-
-class BiLaplacianPrior:
-    """H_prior = R M_L^{-1} R,  R = gamma K + delta M + beta M_bndry."""
-
-    def __init__(self, gamma, delta):
-        self.beta = np.sqrt(gamma * delta) / 1.42
-        q, dq = ufl.TrialFunction(Va), ufl.TestFunction(Va)
-        ds_all = ufl.Measure("ds", domain=domain)
-        R_form = (gamma * ufl.inner(ufl.grad(q), ufl.grad(dq)) * dx
-                  + delta * ufl.inner(q, dq) * dx
-                  + self.beta * ufl.inner(q, dq) * ds_all)
-        self._R = fem.petsc.assemble_matrix(fem.form(R_form))
-        self._R.assemble()
-        M = fem.petsc.assemble_matrix(fem.form(ufl.inner(q, dq) * dx))
-        M.assemble()
-        self._x = self._R.createVecRight()
-        self._b = self._R.createVecRight()
-        self._b.array[:] = 1.0
-        M.mult(self._b, self._x)
-        self.M_lump = np.maximum(self._x.array.copy(), 1e-30)
-        M.destroy()
-
-    def _R_mult(self, x):
-        self._b.array[:] = x
-        self._R.mult(self._b, self._x)
-        return self._x.array.copy()
-
-    def mult(self, x):
-        return self._R_mult(self._R_mult(x) / self.M_lump)
-
-
-prior = BiLaplacianPrior(args.gamma, args.delta)
+# BiLaplacian prior on m (cardiac_uq.prior, as drivers.map)
+prior = BiLaplacianPrior(Va, args.gamma, args.delta, dx, domain)
 n = Va.dofmap.index_map.size_local
 m0_vec = np.full(n, np.log(args.C0))
 
 # =============================================================================
-# objective, adjoint gradient, Hessian (as ex06 MAPObjective / FullHessian)
+# objective, adjoint gradient, Hessian (cardiac_uq.objective, as drivers.map/uq)
 # =============================================================================
 
-lu_opts = {"ksp_type": "preonly", "pc_type": "lu", "pc_factor_mat_solver_type": "mumps"}
-lmbda = fem.Function(V)
-adj_problem = LinearProblem(ufl.adjoint(ufl.derivative(Fun, uh, du)),
-                            -ufl.derivative(Phi, uh, v), bcs=bcs, petsc_options=lu_opts)
-dFdm_c = fem.form(ufl.action(ufl.adjoint(ufl.derivative(Fun, m_fun, ufl.TrialFunction(Va))),
-                             lmbda))
-grad_misfit = fem.Function(Va)
-
-
-def eval_J(m_arr):
-    solve_fwd(m_arr)
-    dm = m_arr - m0_vec
-    return float(fem.assemble_scalar(Phi_c)) + 0.5 * float(dm @ prior.mult(dm))
-
-
-def eval_J_and_g(m_arr):
-    """J and its gradient; leaves uh, m_fun, lmbda at m_arr (for the Hessian)."""
-    J_val = eval_J(m_arr)
-    lam = adj_problem.solve()
-    lmbda.x.array[:] = lam.x.array
-    lmbda.x.scatter_forward()
-    grad_misfit.x.array[:] = 0.0
-    fem.assemble_vector(grad_misfit.x.array, dFdm_c)
-    return J_val, grad_misfit.x.array.copy() + prior.mult(m_arr - m0_vec)
+obj = MAPObjective(Fun, Phi, uh, m_fun, bcs, prior, m0_vec, solve_nl_prob, facet_tags)
 
 
 # =============================================================================
@@ -263,7 +150,7 @@ def eval_J_and_g(m_arr):
 
 print("\n" + "=" * 65)
 print("  Taylor remainder test in m = ln C  (MAP functional, Case 1 prior)")
-print(f"  base point C = {args.C_base} kPa, {len(sensor_cells)} measurement points, "
+print(f"  base point C = {args.C_base} kPa, {obs.n_points} measurement points, "
       f"sigma = {args.noise_std}, load = {args.load} in {args.load_steps} steps")
 print("=" * 65)
 
@@ -273,9 +160,9 @@ h_dir = rng.standard_normal(n)
 h_dir /= np.linalg.norm(h_dir)
 epsilons = [5e-1, 2e-1, 1e-1, 5e-2, 2e-2, 1e-2, 5e-3]
 
-J0, g0 = eval_J_and_g(m_base)
+J0, g0 = obj.eval_J(m_base), obj.eval_grad(m_base)
 dJ = float(g0 @ h_dir)
-Hm = HessianOperator(Fun, Phi, uh, m_fun, lmbda, V, Va, facet_tags, domain)  # state at m_base
+Hm = obj.misfit_hessian()                                  # state at m_base
 Hh = Hm.mult(h_dir) + prior.mult(h_dir)
 d2J = float(h_dir @ Hh)
 J_prior0 = 0.5 * float((m_base - m0_vec) @ prior.mult(m_base - m0_vec))
@@ -287,7 +174,7 @@ print(f"  ||H*h||      = {np.linalg.norm(Hh):.6e}")
 
 R_grad, R_hess = [], []
 for eps in epsilons:
-    dJfd = eval_J(m_base + eps * h_dir) - J0
+    dJfd = obj.eval_J(m_base + eps * h_dir) - J0
     R_grad.append(abs(dJfd - eps * dJ))
     R_hess.append(abs(dJfd - eps * dJ - 0.5 * eps ** 2 * d2J))
 
@@ -308,7 +195,7 @@ for i, eps in enumerate(epsilons):
     rh = f"{rates_h[i - 1]:.2f}" if i > 0 else "-"
     print(f"  {eps:>8.1e}  {R_grad[i]:>14.4e}  {R_hess[i]:>14.4e}  {rg:>10}  {rh:>10}")
 
-# average over the first rates (the last two are closest to round-off), as taylor_test.py
+# average over the first rates (the last two are closest to round-off)
 i_end = max(len(rates_g) - 2, len(rates_g) // 2)
 avg_rg = np.nanmean(rates_g[:i_end])
 avg_rh = np.nanmean(rates_h[:i_end])

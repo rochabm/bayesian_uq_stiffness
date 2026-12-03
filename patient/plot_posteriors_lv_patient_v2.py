@@ -2,11 +2,11 @@
 plot_posteriors_lv_patient_v2.py
 --------------------------------
 One row: Ground truth | MAP | Posterior sample 1..N, same camera and colour
-scale (C in kPa), from the ex07_uq_lv_patient outputs (nothing recomputed).
+scale (C in kPa), from the drivers.uq outputs (nothing recomputed).
 
 Usage:
-    python plot_posteriors_lv_patient_v2.py --root out_ex07_lv_patient_n128_o4
-    python plot_posteriors_lv_patient_v2.py --root out_ex07_lv_patient_n128_o4 --n-samples 3
+    python plot_posteriors_lv_patient_v2.py --root results/patient/uq/tissue
+    python plot_posteriors_lv_patient_v2.py --root results/patient/uq/tissue --n-samples 3
 Needs plot_lv_views.py and plot_uq_lv_patient.py in the same folder.
 """
 
@@ -19,14 +19,17 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from patient.plot_lv_views import read_case, get_cmap, apply_paper_style, save_figure
-from patient.plot_uq_lv_patient import renderer, add_colorbar, show
+from cardiac_uq.viz import add_colorbar, get_cmap, show_image as show
+from paper_style import apply_paper_style, save_figure
+from patient.plot_lv_views import read_case
+from patient.plot_uq_lv_patient import renderer
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--root", default="out_ex07_lv_patient")
+    ap.add_argument("--root", default="results/patient/uq/tissue")
+    ap.add_argument("--case", default="tissue", help="file names uq_<case>.*")
     ap.add_argument("--n-samples", type=int, default=None,
                     help="Posterior samples to show (default: all found in the .h5)")
     ap.add_argument("--clim", type=float, nargs=2, default=[1.5, 8.0])
@@ -40,7 +43,7 @@ def main():
     a = ap.parse_args()
 
     root = Path(a.root)
-    h5 = root / "uq_lv_patient.h5"
+    h5 = root / f"uq_{a.case}.h5"
     with h5py.File(h5, "r") as f:
         names = list(f["Function"].keys())
     n_found = sum(1 for k in names if k.startswith("C_post_sample_"))

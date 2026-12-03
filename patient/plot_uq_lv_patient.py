@@ -14,8 +14,8 @@ One camera for all hearts: raised --elevation degrees above the base plane so th
 endocardium is seen through the open base; --azimuth turns it around the long axis
 (use plot_lv_views.py to pick the angle that shows the most fibrosis).
 
-Reads the ex07_uq_lv_patient outputs (no dolfinx):
-    <root>/uq_lv_patient.h5, eigenvalues_lv_patient.txt, uq_lv_patient.npz (dots)
+Reads the drivers.uq outputs (no dolfinx):
+    <root>/uq_<case>.h5, eigenvalues_<case>.txt, uq_<case>.npz (dots)
 Needs plot_lv_views.py in the same folder (mesh reading, long axis, colour map).
 
 Usage:
@@ -31,11 +31,12 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib import colors, cm
+
 from scipy.special import ndtri
 
-from patient.plot_lv_views import (read_case, crop_white, get_cmap, long_axis,
-                           apply_paper_style, save_figure)
+from cardiac_uq.viz import add_colorbar, crop_white, get_cmap, show_image as show
+from paper_style import apply_paper_style, save_figure
+from patient.plot_lv_views import long_axis, read_case
 
 
 def renderer(pts, tet, azimuth, elev, zoom, size=(700, 800)):
@@ -75,31 +76,11 @@ def renderer(pts, tet, azimuth, elev, zoom, size=(700, 800)):
     return render
 
 
-def add_colorbar(fig, slot_spec, clim, cmap, label):
-    slot = fig.add_subplot(slot_spec)
-    slot.set_axis_off()
-    pos = slot.get_position()
-    h = pos.height * 0.75
-    cax = fig.add_axes([pos.x0 + 0.02 * pos.width, pos.y0 + (pos.height - h) / 2,
-                        0.13 * pos.width, h])
-    cax.set_zorder(5)
-    cb = fig.colorbar(cm.ScalarMappable(norm=colors.Normalize(*clim), cmap=cmap), cax=cax)
-    cb.set_label(label)
-    cb.ax.tick_params(direction="out", length=3, width=0.6, right=True, left=False)
-    cb.ax.minorticks_off()
-    cb.outline.set_linewidth(0.8)
-
-
-def show(ax, img, title):
-    ax.imshow(img, interpolation="lanczos")
-    ax.set_axis_off()
-    ax.set_title(title, pad=2)
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--root", default="out_ex07_lv_patient")
+    ap.add_argument("--root", default="results/patient/uq/tissue")
+    ap.add_argument("--case", default="tissue", help="file names uq_<case>.*")
     ap.add_argument("--n-samples", type=int, default=4)
     ap.add_argument("--bounds", action="store_true",
                     help="Top row: truth | MAP | lower and upper percentile of the pointwise "
@@ -141,7 +122,7 @@ def main():
     else:
         samples = [f"C_post_sample_{s}" for s in range(1, a.n_samples + 1)]
         extra = []
-    pts, tet, v = read_case(root / "uq_lv_patient.h5",
+    pts, tet, v = read_case(root / f"uq_{a.case}.h5",
                             ["C_true", "C_map", "prob_C_above_threshold", "std_reduction"]
                             + samples + extra)
     p_lo = (100.0 - a.ci_level) / 2.0                     # e.g. 5 and 95 for 90 %
@@ -154,13 +135,13 @@ def main():
         print(f"  {a.ci_level:g}% credible interval: percentiles {p_lo:g}/{p_hi:g}, z = {zq:.3f}; "
               f"width [{v['C_ciw'].min():.2f}, {v['C_ciw'].max():.2f}] kPa")
     dots = None
-    npz = root / "uq_lv_patient.npz"
+    npz = root / f"uq_{a.case}.npz"
     if not a.no_dots and npz.exists():
         z = np.load(npz)
         if "sensor_xyz" in z.files:
             dots = z["sensor_xyz"]
         else:
-            print("  uq_lv_patient.npz has no sensor_xyz (older ex07): no dots")
+            print("  uq_lv_patient.npz has no sensor_xyz (older runs): no dots")
 
     apply_paper_style(use_tex=a.use_tex)
     cmap, sr_cmap = get_cmap(a.cmap), get_cmap(a.sr_cmap)
@@ -223,7 +204,7 @@ def main():
     pos = slot.get_position()
     ax = fig.add_axes([pos.x0 + 0.22 * pos.width, pos.y0 + 0.16 * pos.height,
                        0.62 * pos.width, 0.72 * pos.height])
-    f = root / "eigenvalues_lv_patient.txt"
+    f = root / f"eigenvalues_{a.case}.txt"
     if f.exists():
         lam = np.loadtxt(f)
         lam = lam[lam > 0]

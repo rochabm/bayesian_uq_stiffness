@@ -1,7 +1,7 @@
 """
 plot_uq.py
 ----------
-Figures for the UQ results of ex07 (same rendering and style as plot_maps.py,
+Figures for the UQ results of drivers.uq (same rendering and style as plot_maps.py,
 fonts and line style from paper_style.py).
 
 1) Posterior samples, one row:
@@ -14,7 +14,7 @@ fonts and line style from paper_style.py).
    python plot_uq.py --eig
 
 Reads  <root>/<case>/uq_<case>.h5  and  <root>/<case>/eigenvalues_<case>.txt
-written by ex07_uq.py (no dolfinx needed).
+written by drivers/uq.py (no dolfinx needed).
 Writes <out>.pdf and <out>.png  (vector text, 300-dpi renderings).
 """
 
@@ -27,8 +27,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import colors, cm
 
-from ellipsoid.plot_maps import read_case, PyVistaPanels, MatplotlibPanels, crop_white, get_cmap, \
-    CASE_LABEL
+from cardiac_uq.viz import crop_white, get_cmap, read_case
+from ellipsoid.plot_maps import PyVistaPanels, MatplotlibPanels, CASE_LABEL
 from paper_style import apply_paper_style, save_figure, COLORS, FIG_SINGLE
 
 CASES = ["linear", "fibrosis"]
@@ -130,7 +130,7 @@ def plot_eigenvalues(root, cases, out, xmax=None, ymin=None):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--root", default="out_ex07")
+    ap.add_argument("--root", default="results/ellipsoid/uq")
     ap.add_argument("--case", choices=CASES, help="Posterior-sample figure for this case")
     ap.add_argument("--n-samples", type=int, default=4)
     ap.add_argument("--no-truth", action="store_true", help="Omit the ground-truth panel")
