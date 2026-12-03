@@ -6,10 +6,35 @@ Code to reproduce the results of the paper
 
 The stiffness is inferred as the log-stiffness m = ln C, with a Gaussian prior of BiLaplacian type, a MAP estimate by inexact Newton-CG, and a Laplace approximation of the posterior.
 
-> **Status:** this README is written step by step. So far it covers the
-> **prior calibration (Table 2, Fig. 1)**, the **Taylor test (Fig. 2)** and the
-> **MAP estimation of Cases 1–2 (Table 3, Fig. 3)**, the **UQ of Cases 1–2
-> (Figs. 4–8, Table 4)** and **Case 3, patient LV (Figs. 9–11, Table 5)**.
+The same code runs on the idealized ellipsoid LV (Cases 1–2) and on any
+patient LV mesh given as a `.vtu` with fibrosis labels (Case 3).
+
+## Quick start
+
+```bash
+conda env create -f environment.yml && conda activate fenicsx-env-08
+# MAP of Case 2 (ellipsoid, stiff inclusion) by inexact Newton-CG, a few minutes:
+python -m drivers.map --mesh ellipsoid --cases fibrosis --methods newtoncg
+# ... and its Laplace approximation (100 eigenpairs):
+python -m drivers.uq --mesh ellipsoid --case fibrosis --data-noise 0 \
+    --map-from results/map/fibrosis/m_map_newtoncg_fibrosis.npy
+```
+
+Run every command from the repository root. Outputs go to `results/`.
+
+## Paper results
+
+| Result | Command | Time (serial) | Section |
+|---|---|---|---|
+| Table 2, Fig. 1 — prior calibration | `python -m priors.prior_calibration ...` (three cases) | minutes | [Step 1](#step-1--prior-calibration-table-2-fig-1) |
+| Fig. 2 — Taylor test | `python -m verification.taylor_test_log` | ~1 min | [Step 2](#step-2--gradient-and-hessian-verification-fig-2) |
+| Table 3 — MAP, noise study | `bash ellipsoid/run_noise_study.sh --gtol 1e-6 --ftol 1e-12 --maxiter 1000` | ~1 h | [Step 3](#step-3--map-estimation-cases-12-l-bfgs-b-vs-inexact-newton-cg-table-3-fig-3) |
+| Figs. 3–8, Table 4 — UQ, sparse data | `bash ellipsoid/run_uq_study.sh all` | ~3 h | [Step 4](#step-4--uncertainty-quantification-and-sparse-measurements-cases-12-sections-3233-figs-48-table-4) |
+| Figs. 9–11, Table 5 — patient LV | `bash patient/run_patient.sh run` then `... figures` | ~1.5 h | [Step 5](#step-5--case-3-patient-specific-lv-section-34-figs-911-table-5) |
+
+The results were computed with dolfinx 0.8 (see [Requirements](#requirements)).
+`paper-v1` is the code as submitted; `paper-v2` is the same results with the
+shared `cardiac_uq` package and one driver for both geometries.
 
 ---
 
@@ -46,7 +71,7 @@ bayesian_uq_stiffness/
 │   ├── truth.py                 # true stiffness fields: linear, inclusion, from tissue labels
 │   ├── utils.py                 # measurement-point selection, F at the points, output
 │   └── viz.py                   # figure helpers: colour map, reading outputs, colour bars
-├── tests/                       # unit tests and the regression check (see tests/)
+├── tests/                       # unit tests and the regression check (see Tests)
 ├── data/
 │   └── Patient_7_lv_tissue.vtu  # patient LV mesh with the "tissue" labels (Case 3)
 ├── priors/
@@ -85,12 +110,13 @@ conda env create -f environment.yml      # dolfinx 0.8 and everything below
 conda activate fenicsx-env-08
 ```
 
-| Package | Needed for |
-|---|---|
-| numpy, scipy, matplotlib, meshio, h5py | everything |
-| pyvista | rendered 3-D heart figures |
-| [SciencePlots](https://github.com/garrettj403/SciencePlots) (optional) | paper style; without it the same look is set from plain rcParams |
-| dolfinx (**0.8**) and [cardiac-geometriesx](https://github.com/ComputationalPhysiology/cardiac-geometriesx) | ellipsoid mesh of Cases 1–2, forward and inverse problems |
+| Package | Version of the paper runs | Needed for |
+|---|---|---|
+| dolfinx (fenics-dolfinx) | **0.8.0** (PETSc 3.21.6 with MUMPS, MPICH 4.3.2, Python 3.11) | forward and inverse problems |
+| [cardiac-geometriesx](https://github.com/ComputationalPhysiology/cardiac-geometriesx) | 0.5.5 (with cardiac-geometries-core 1.5.0, gmsh) | ellipsoid mesh of Cases 1–2 |
+| numpy, scipy, matplotlib, meshio, h5py | | everything |
+| pyvista | | rendered 3-D heart figures |
+| [SciencePlots](https://github.com/garrettj403/SciencePlots) (optional) | | paper style; without it the same look is set from plain rcParams |
 
 The patient mesh (Case 3) is read with meshio only, so the prior calibration
 of Case 3 doesn't need dolfinx.
@@ -294,12 +320,12 @@ In `results/ellipsoid/noise_study/` (change with `OUT=...`):
 | Case 2 | 1 % | 119 / 133 | 11 / 12 / 158 | 5.23 | 4.93 |
 | Case 2 | 3 % | 67 / 73 | 9 / 10 / 95 | 8.74 | 8.65 |
 
-The Newton-CG counts (iterations, forward solves, Hessian-vector products) and
-the errors are reproduced exactly. The L-BFGS-B counts can differ by a few
-iterations between machines or library builds: near the optimum the objective is
-flat, so round-off changes which line-search steps are accepted. A rerun gave
-128 / 135 (Case 1, 3 %), 249 / 274 (Case 2, 0 %) and 120 / 132 (Case 2, 1 %),
-with the same MAP points and errors. Wall times and speed-ups depend on the
+The errors and the Newton-CG iterations are reproduced. The other counts can
+differ slightly between runs, machines or library builds: near the optimum the
+objective is flat, so round-off changes which line-search steps are accepted
+and how many CG iterations each step takes. Reruns gave, for example, 249 / 274
+and 244 / 269 for L-BFGS-B on Case 2 at 0 % noise, and 276–289 Hessian-vector
+products for Newton-CG on the same case, with the same MAP points and errors. Wall times and speed-ups depend on the
 machine. Both methods reach the same MAP point (max nodal |Δm| < 4 × 10⁻⁶).
 
 **Note:** the drivers also write `dof_coords.csv/.vtk/.xyz` (the measurement points)
@@ -371,7 +397,7 @@ Both use 128 measurement points, p_endo = 3 kPa, 0 % noise and the Case 3 prior
 of Step 1 (k = 4, gamma = 2.038, delta = 0.1234).
 
 ```bash
-bash patient/run_patient.sh run       # MAP (~2 h) and UQ (several hours), serial
+bash patient/run_patient.sh run       # MAP (~40 min) and UQ (~40 min), serial
 bash patient/run_patient.sh figures   # all figures and tables, from the runs
 ```
 
@@ -390,3 +416,22 @@ Figs. 10 and 11 use one camera, turned around the long axis by `AZ` degrees
 Table 6 (Section 3.5) summarizes the computational cost of Steps 3–5: its
 counts (forward solves, Hessian actions) are in the `metrics*.json` files of
 those runs; its wall times depend on the machine.
+
+---
+
+## Tests
+
+```bash
+python -m tests.test_prior        # and test_observations, test_model, test_geometry,
+python -m tests.test_objective    # test_laplace, test_viz_tables, test_config
+bash tests/run_fast.sh            # ~10 min: Taylor test, Case 2 prior, Case 1 MAP, Case 2 UQ
+```
+
+The unit tests take seconds to a minute each (`test_laplace`, `test_viz_tables`
+and `test_config` do not need dolfinx). `run_fast.sh` reruns four small pieces
+of the paper and compares them with `reference/`, a folder of earlier results
+with the same layout as `results/` (not in the repository: copy the `results/`
+of a full run to `reference/` to create it). `python -m tests.check_regression`
+compares a full `results/` with `reference/`: the MAP points, eigenvalues, QoIs
+and calibrations within tolerance, the iteration counts up to the run-to-run
+variation described in Step 3.
