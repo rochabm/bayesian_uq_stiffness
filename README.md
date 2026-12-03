@@ -94,6 +94,17 @@ The true field is chosen with `--cases` (`drivers/map.py`, several allowed) or
   `.vtu` meshes only. `--truth-space P1` (default, nodal average) or `DG0`
   (cell-wise); `--c-healthy` and `--fibrosis-factor` change the values.
 
+The ellipsoid is also available as a `.vtu` in the same format as the patient mesh,
+`data/lv_ellipsoid.vtu` (made by `python -m tools.make_lv_ellipsoid_vtu` from
+cardiac-geometriesx, with its fibres stored as `f_0`, `s_0`, `n_0`). It gives the same
+results as `--mesh ellipsoid` (Case 2 at 0 % noise: same iterations and errors) and
+needs no mesh generation; the paper results are computed with `--mesh ellipsoid`.
+
+```bash
+python -m drivers.map --mesh data/lv_ellipsoid.vtu --fiber-vtu data/lv_ellipsoid.vtu \
+    --config configs/map_ellipsoid.json --cases fibrosis --methods newtoncg
+```
+
 Another patient, with the prior of Case 3 (calibrate a new prior first, Step 1, if
 the geometry or the fibrosis differ much from Patient 7):
 
